@@ -6,6 +6,8 @@
 
 ### Làm ngay
 - [x] `models/mobilenet.py`: output `(8, 5)`, 2.229.701 tham số (width 1.0), qua test overfit
+- [x] `tests/test_mobilenet.py`: khớp từng lớp với torchvision
+- [x] `compare_results.py`: bảng so sánh + biểu đồ, thử với model giả
 - [x] `evaluate.py`: qua `--self-test` (ví dụ tính tay 10 mẫu, 3 lớp), chạy được trên dữ liệu thật dạng `split.csv`
 - [ ] Drive chung `HK7-ML-CK/` (`DENTEX_crops/`, `checkpoints/`, `results/`), chia quyền sửa cho nhóm
 - [ ] Project CVAT: nhãn hình chữ nhật `normal` và `benh`
@@ -26,7 +28,7 @@
 
 ### Cuối kỳ
 - [ ] Test cuối MobileNetV2, chạy **một lần** (`--split test --final-test`)
-- [ ] Gộp bảng so sánh chung (`results/all_results.csv`) + biểu đồ
+- [ ] Gộp bảng so sánh chung + biểu đồ: `python compare_results.py --split test --history "<thư mục checkpoint>/*/history.csv"` (script đã có)
 - [ ] Viết chương "Thực nghiệm và kết quả"
 
 ## Setup CVAT (app.cvat.ai)

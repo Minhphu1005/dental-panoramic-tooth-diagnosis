@@ -142,6 +142,18 @@ Kết quả trong `results/<tên thư mục checkpoint>/<split>/`:
 
 Mỗi lần chạy thêm một dòng vào `results/all_results.csv` để gộp bảng so sánh cuối kỳ. Trên Colab nên trỏ `--output-dir` và `--summary-csv` vào thư mục `results/` trên Drive chung.
 
+### Gộp bảng so sánh các mô hình
+```bash
+python compare_results.py --split val --history "outputs/*/history.csv"
+```
+Đọc `results/all_results.csv` (lấy lần chấm mới nhất của mỗi run) và các `history.csv`, xuất vào `results/comparison/`: `comparison.md`/`.csv` (xếp theo Macro-F1), `metrics_bar.png` (accuracy, Macro-F1), `params_vs_f1.png` (kích thước so với Macro-F1, bong bóng là tốc độ), `curves.png` (loss train/val và val Macro-F1 theo epoch).
+
+### Kiểm tra MobileNetV2
+```bash
+python tests/test_mobilenet.py
+```
+So số tham số và kích thước từng lớp với `torchvision.models.mobilenet_v2` (chỉ dùng torchvision trong test).
+
 ---
 
 ## 6. Quy trình làm việc nhóm với Git

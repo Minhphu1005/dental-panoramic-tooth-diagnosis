@@ -9,8 +9,10 @@
 - [x] `tests/test_mobilenet.py`: khớp từng lớp với torchvision
 - [x] `compare_results.py`: bảng so sánh + biểu đồ, thử với model giả
 - [x] `evaluate.py`: qua `--self-test` (ví dụ tính tay 10 mẫu, 3 lớp), chạy được trên dữ liệu thật dạng `split.csv`
-- [ ] Drive chung `HK7-ML-CK/` (`DENTEX_crops/`, `checkpoints/`, `results/`), chia quyền sửa cho nhóm
-- [ ] Project CVAT: nhãn hình chữ nhật `normal` và `benh`
+- [x] Drive chung `HK7-ML-CK/` (`DENTEX_crops/`, `checkpoints/`, `results/`)
+- [ ] Chia quyền sửa thư mục Drive cho 3 thành viên
+- [x] Project CVAT `HK7-DENTEX-normal` (#474792, workspace cá nhân), nhãn `normal` và `benh`
+- [ ] Mời nhóm vào CVAT (cần Organization; project hiện ở workspace cá nhân)
 - [ ] Hoàn thiện [hướng dẫn vẽ khung](huong_dan_ve_khung.md): thêm ảnh minh họa
 - [ ] Hỏi TV1: đã tải DENTEX chưa, ảnh (b) có trùng (c) không, định dạng file nhãn
 

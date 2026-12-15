@@ -15,6 +15,8 @@ Chạy trên Colab (sau khi mount Drive):
 Ablation (cách chia tập giữ nguyên):
     ... --name cls5_clahe --clahe
     ... --name cls5_m40 --margin 0.40
+Bản cũ, Normal chia đều 4 nhóm răng (chỉ để so sánh trong báo cáo):
+    ... --even-normal
 """
 
 from __future__ import annotations
@@ -39,7 +41,9 @@ PRIORITY = ["Periapical Lesion", "Impacted", "Deep Caries", "Caries", "Normal"]
 # Nhãn không có ở đây và không thuộc CLASSES (küretaj, çekim, kırık) thì bỏ.
 TEST_LABEL_MAP = {"test: kanal (chữa tuỷ)": "Deep Caries"}
 
-NORMAL_PER_GROUP = {"train": 300, "test": 100}  # số răng Normal cho mỗi nhóm trong 4 nhóm răng
+# Số răng Normal = 4 nhóm răng x số này. Mặc định chia lại theo tỉ lệ nhóm răng của răng bệnh
+# (xem match_normal_groups); --even-normal thì giữ đều mỗi nhóm.
+NORMAL_PER_GROUP = {"train": 300, "test": 100}
 VAL_RATIO = 0.15
 SAME_TOOTH_IOU = 0.5  # hai khung đè nhau hơn mức này là cùng một răng
 MIN_BOX = 30  # khung nhỏ hơn (pixel) là lỗi gán nhãn
@@ -90,8 +94,8 @@ def one_label_per_tooth(boxes: pd.DataFrame) -> pd.DataFrame:
     return boxes.loc[keep].drop(columns="rank")
 
 
-def load_boxes(eda_dir: Path, seed: int) -> pd.DataFrame:
-    """Trả về một dòng cho mỗi răng: khung bệnh + răng Normal đã lấy mẫu đều 4 nhóm răng."""
+def load_box_pools(eda_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Đọc khung bệnh và toàn bộ ứng viên Normal đủ điều kiện."""
     cols = ["source_set", "path", "label", "fdi", "group", "x", "y", "w", "h"]
 
     ann = pd.read_csv(eda_dir / "annotations_all.csv")
@@ -112,13 +116,24 @@ def load_boxes(eda_dir: Path, seed: int) -> pd.DataFrame:
     print(f"Bỏ {len(leaked)} ảnh train trùng val/test: {sorted(Path(p).name for p in leaked)}")
     teeth, normal = (df[~df.path.isin(leaked)] for df in (teeth[teeth.label != "Normal"], normal))
 
+    return teeth, normal
+
+
+def load_boxes(eda_dir: Path, seed: int, *, match_normal: bool = True) -> pd.DataFrame:
+    """Trả về một dòng cho mỗi răng, kèm cột split: khung bệnh + răng Normal đã lấy mẫu.
+
+    Chia tập luôn tính trên mẫu Normal chia đều, nên hai bản có cùng ảnh ở cùng tập.
+    """
+    disease, normal = load_box_pools(eda_dir)
     in_test = normal.source_set.isin(["val", "test"])
     sampled = [
         group.sample(min(NORMAL_PER_GROUP[name], len(group)), random_state=seed)
         for name, part in (("train", normal[~in_test]), ("test", normal[in_test]))
         for _, group in part.sort_values(["path", "x", "y"]).groupby("group")
     ]
-    return pd.concat([teeth, *sampled], ignore_index=True)
+    original = pd.concat([disease, *sampled], ignore_index=True)
+    original["split"] = assign_splits(original, seed)
+    return match_normal_groups(original, normal, seed) if match_normal else original
 
 
 # ---------------------------------------------------------------- chia tập theo ảnh panoramic
@@ -137,6 +152,44 @@ def assign_splits(teeth: pd.DataFrame, seed: int, trials: int = 2000) -> pd.Seri
     val_images = set(counts.index[best])
     return pd.Series(np.where(teeth.source_set != "train", "test",
                               np.where(teeth.path.isin(val_images), "val", "train")), index=teeth.index)
+
+
+def match_normal_groups(
+    original: pd.DataFrame, candidates: pd.DataFrame, seed: int
+) -> pd.DataFrame:
+    """Lấy lại Normal theo tỉ lệ nhóm răng bệnh trong từng tập của cls5."""
+    split_by_image = original.drop_duplicates("path").set_index("path").split
+    candidates = candidates.assign(split=candidates.path.map(split_by_image))
+    disease = original[original.label != "Normal"]
+    budgets = original[original.label == "Normal"].groupby("split").size()
+    sampled = []
+    for split, budget in budgets.items():
+        pool = candidates[candidates.split == split].sort_values(["path", "x", "y"])
+        pools = dict(iter(pool.groupby("group")))
+        capacity = {group: len(boxes) for group, boxes in pools.items()}
+        if sum(capacity.values()) < budget:
+            raise ValueError(f"Tập {split} không đủ {budget} ứng viên Normal có nhóm răng.")
+
+        shares = disease.loc[disease.split == split, "group"].value_counts(normalize=True)
+        if shares.empty:
+            raise ValueError(f"Tập {split} không có nhóm răng bệnh để khớp Normal.")
+        targets = {group: budget * shares.get(group, 0) for group in pools}
+        counts = dict.fromkeys(pools, 0)
+        # Bù nhóm còn thiếu nhiều nhất, đến khi đủ tổng số mẫu trong tập.
+        for _ in range(budget):
+            group = max(
+                (group for group in pools if counts[group] < capacity[group]),
+                key=lambda group: targets[group] - counts[group],
+            )
+            counts[group] += 1
+
+        sampled.extend(
+            pools[group].sample(count, random_state=seed)
+            for group, count in counts.items()
+            if count
+        )
+
+    return pd.concat([disease, *sampled], ignore_index=True)
 
 
 # ---------------------------------------------------------------- cắt ảnh
@@ -223,19 +276,21 @@ def main() -> None:
     p.add_argument("--raw-dir", type=Path, default=Path("/content/dentex_raw"))
     p.add_argument("--out-dir", type=Path, required=True, help="Nơi đặt file zip, ví dụ .../DENTEX_crops")
     p.add_argument("--work-dir", type=Path, default=Path("data"), help="Nơi ghi crop trước khi nén.")
-    p.add_argument("--name", default="cls5", help="Tên bộ dữ liệu; đổi khi làm ablation.")
+    p.add_argument("--name", help="Tên bộ dữ liệu (mặc định cls5, hoặc cls5_even khi có --even-normal).")
+    p.add_argument("--even-normal", action="store_true",
+                   help="Lấy Normal đều 4 nhóm răng như bản cũ (để so sánh).")
     p.add_argument("--margin", type=float, default=0.15, help="Nới khung thêm bao nhiêu (0.15 = 15%%).")
     p.add_argument("--img-size", type=int, default=224)
     p.add_argument("--clahe", action="store_true", help="Tăng tương phản cục bộ (ablation).")
     p.add_argument("--seed", type=int, default=42)
     args = p.parse_args()
 
+    args.name = args.name or ("cls5_even" if args.even_normal else "cls5")
     work_dir = args.work_dir / args.name
     if work_dir.exists():
         raise SystemExit(f"{work_dir} đã tồn tại: xoá thư mục này hoặc đổi --name rồi chạy lại.")
 
-    teeth = load_boxes(args.eda_dir, args.seed)
-    teeth["split"] = assign_splits(teeth, args.seed)
+    teeth = load_boxes(args.eda_dir, args.seed, match_normal=not args.even_normal)
     teeth["source_image"] = teeth.path.map(lambda s: Path(s).name)
     teeth = teeth.sort_values(["split", "source_image", "x", "y"]).reset_index(drop=True)
     number = teeth.groupby("source_image").cumcount()

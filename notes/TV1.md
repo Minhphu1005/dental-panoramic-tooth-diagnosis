@@ -14,7 +14,7 @@
 ## Cần nhóm chốt
 1. **"kanal" (chữa tuỷ) trong tập test tính là Deep Caries.** Tập test dùng hệ nhãn khác (tiếng Thổ), DENTEX không công bố bảng quy đổi. 137/167 răng Deep Caries của test đến từ quy ước này. Đổi quy ước chỉ làm thay đổi tập test.
 2. **Răng có nhiều bệnh chỉ giữ một nhãn**, ưu tiên: Periapical Lesion > Impacted > Deep Caries > Caries.
-3. **Lớp Normal có 1.600 răng** (plan ước khoảng 1.200).
+3. **Lớp Normal có 1.600 răng, chọn theo tỉ lệ loại răng của răng bệnh** (PLAN ghi khoảng 1.200, trải đều các nhóm răng).
 
 ## TV1.1. Số liệu EDA
 
@@ -43,6 +43,19 @@ Nhãn test: 250 file JSON kiểu labelme (polygon).
 
 ## TV1.2 + TV1.3. Bộ dữ liệu `cls5`
 
+### Cập nhật 15/12: chọn lại răng Normal
+- **Vấn đề:** bản đầu có một nửa Normal là răng cửa và răng nanh (hẹp), còn răng bệnh chủ yếu là răng hàm (rộng). Mô hình dễ đoán "hẹp là khoẻ".
+- **Đã sửa:** chọn lại Normal theo đúng tỉ lệ loại răng của răng bệnh. Răng bệnh, cách cắt và cách chia tập giữ nguyên.
+- **Cần làm:** dùng `cls5.zip` mới trên Drive (110.133.946 byte). Ai đã train trên bản cũ (103.380.347 byte) thì train lại. Không phải sửa `colab_run.ipynb`.
+- Ảnh vẫn có răng hẹp, đó là bình thường.
+
+| Răng Normal | Cửa | Nanh | Tiền hàm | Hàm |
+|---|---|---|---|---|
+| Bản cũ | 400 | 400 | 400 | 400 |
+| Bản mới | 81 | 38 | 296 | 1.185 |
+
+### Số liệu
+
 Số răng mỗi lớp ở mỗi tập:
 
 | Lớp | train | val | test | Tổng |
@@ -62,7 +75,7 @@ Số răng mỗi lớp ở mỗi tập:
 
 **Giới hạn (ghi vào báo cáo)**
 - Normal = "không có khung bệnh trong tập (c)", không phải răng khoẻ hoàn toàn: có răng đã trám, bọc mão hoặc chữa tuỷ.
-- Một nửa răng Normal là răng cửa và răng nanh, còn Impacted toàn là răng hàm. Mô hình có thể đoán theo loại răng. Chỉ dùng tỉ lệ rộng/cao của khung đã đạt Macro-F1 0,32 trên val.
+- Normal vẫn hơi hẹp hơn răng bệnh, còn Impacted toàn là răng hàm. Mô hình vẫn có thể đoán một phần theo loại răng, nên báo cáo thêm kết quả theo từng nhóm răng (cột `group`).
 
 ## Quyết định xử lý dataset (đọc trước khi dùng `cls5`)
 
@@ -80,7 +93,7 @@ Trạng thái: **Plan** = theo PLAN/CHECKLIST. **TV1** = TV1 tự chọn, nhóm 
 | 8 | Hai khung có IoU > 0,5 là cùng một răng, không so bằng số răng | DENTEX ghi sai số ở vài răng | Dùng khi gộp ở mục 7 | TV1 |
 | 9 | Normal lấy từ khung của ảnh (b) trùng hệt ảnh (c), thay cho việc tự vẽ (C3) | PLAN cho phép; khỏi vẽ tay | Có 8.045 răng để chọn | Plan |
 | 10 | Chỉ nhận Normal khi số răng không có trong nhãn (c) **và** IoU với mọi khung (c) ≤ 0,3 | Tránh lấy nhầm răng bệnh bị ghi sai số | Không răng Normal nào trùng răng có khung bệnh | TV1 |
-| 11 | Normal lấy đều 4 nhóm răng: 300 răng/nhóm cho train + val, 100 răng/nhóm cho test | Tránh lớp Normal chỉ gồm một loại răng | 1.600 răng (PLAN ước khoảng 1.200) | **Chờ chốt** |
+| 11 | Normal chọn theo tỉ lệ 4 nhóm răng của răng bệnh, tính riêng từng tập | Để mô hình không đoán theo loại răng. Khác PLAN (trải đều) | 1.600 răng (PLAN ước khoảng 1.200) | **Chờ chốt** |
 | 12 | Bỏ ảnh (c) không có khung nào | Không rõ là ảnh khoẻ hay chưa gán nhãn | 27 ảnh train, 4 ảnh val chính thức | TV1 |
 | 13 | Nới khung tổng 15% (7,5% mỗi bên) | Lấy thêm xương quanh chóp răng; CHECKLIST cho 10–20% | Đổi bằng `--margin` | TV1 |
 | 14 | Đệm đen thành vuông rồi resize 224, ảnh xám | Răng không bị méo | Phần đệm làm lộ tỉ lệ khung | Plan |
@@ -90,7 +103,7 @@ Trạng thái: **Plan** = theo PLAN/CHECKLIST. **TV1** = TV1 tự chọn, nhóm 
 - Dùng chung `DENTEX_crops/cls5.zip` trên Drive. Không tự cắt hoặc chia lại, để các mô hình so sánh công bằng.
 - Không chọn mô hình hay chỉnh tham số theo điểm test.
 - Lệch lớp: train có 1.819 Caries nhưng chỉ 134 Periapical Lesion. `train.py` đã bật class weight sẵn.
-- Khi báo cáo điểm test, nên tách theo cột `source_set`: `val` (251 răng) cùng hệ nhãn với train, `test` (1.501 răng) dùng nhãn quy đổi ở mục 4–6. Hai phần chênh nhau nhiều thì có thể do khác hệ nhãn, không hẳn do mô hình.
+- Khi báo cáo điểm test, nên tách theo cột `source_set`: `val` (248 răng) cùng hệ nhãn với train, `test` (1.504 răng) dùng nhãn quy đổi ở mục 4–6. Hai phần chênh nhau nhiều thì có thể do khác hệ nhãn, không hẳn do mô hình.
 
 Các cột của `split.csv`:
 
@@ -108,7 +121,7 @@ Quy tắc ở mục 5, 7, 8, 11 nằm ở đầu `prepare_data.py` (`TEST_LABEL_
 python prepare_data.py --eda-dir /content/drive/MyDrive/HK7-ML-CK/eda --out-dir /content/drive/MyDrive/HK7-ML-CK/DENTEX_crops
 ```
 
-Lệnh này ghi đè `cls5.zip`, nên báo nhóm trước khi chạy. Đổi mục 7, 8 hoặc 11 làm train/val thay đổi, các mô hình đã train phải train lại. Đổi mục 5 chỉ ảnh hưởng test.
+Lệnh này ghi đè `cls5.zip`, nên báo nhóm trước khi chạy. Thêm `--even-normal` thì tạo bản cũ với tên `cls5_even.zip`, chỉ để so sánh. Đổi mục 7, 8 hoặc 11 làm train/val thay đổi, các mô hình đã train phải train lại. Đổi mục 5 chỉ ảnh hưởng test.
 
 ## TV1.4. LeNet-5
 
@@ -130,25 +143,27 @@ python train.py --model lenet --task cls5 --data-dir data/cls5 --output-dir outp
 python evaluate.py --ckpt outputs/cls5_lenet/best.pt --data-dir data/cls5 --split val
 ```
 
-Dừng sớm ở epoch 29, tốt nhất ở epoch 19. Loss train giảm từ 1,39 xuống 0,84. **Accuracy 0,628, Macro-F1 0,573.** Chưa chạy test.
+Train trên `cls5` mới. Dừng sớm ở epoch 32, tốt nhất ở epoch 22. **Accuracy 0,552, Macro-F1 0,519.** Chưa chạy test.
 
 | Lớp | Precision | Recall | F1 |
 |---|---|---|---|
-| Caries | 0,704 | 0,633 | 0,667 |
-| Deep Caries | 0,333 | 0,350 | 0,341 |
-| Periapical Lesion | 0,271 | 0,542 | 0,361 |
-| Impacted | 0,854 | 0,911 | 0,882 |
-| Normal | 0,614 | 0,614 | 0,614 |
+| Caries | 0,679 | 0,510 | 0,583 |
+| Deep Caries | 0,464 | 0,325 | 0,382 |
+| Periapical Lesion | 0,186 | 0,667 | 0,291 |
+| Impacted | 0,800 | 0,889 | 0,842 |
+| Normal | 0,460 | 0,545 | 0,499 |
 
 Confusion matrix (hàng: nhãn đúng, cột: dự đoán):
 
 | | Caries | Deep | Periapical | Impacted | Normal |
 |---|---|---|---|---|---|
-| Caries | 212 | 30 | 25 | 8 | 60 |
-| Deep Caries | 31 | 28 | 5 | 5 | 11 |
-| Periapical Lesion | 4 | 5 | 13 | 0 | 2 |
-| Impacted | 4 | 4 | 0 | 82 | 0 |
-| Normal | 50 | 17 | 5 | 1 | 116 |
+| Caries | 171 | 17 | 40 | 7 | 100 |
+| Deep Caries | 24 | 26 | 11 | 5 | 14 |
+| Periapical Lesion | 4 | 4 | 16 | 0 | 0 |
+| Impacted | 1 | 2 | 0 | 80 | 7 |
+| Normal | 52 | 7 | 19 | 8 | 103 |
+
+So với bản cũ (Macro-F1 0,573 trên val cũ): điểm thấp hơn nhưng đáng tin hơn. Hai tập val có răng Normal khác nhau nên không so thẳng được. Chấm cùng trên val cũ, LeNet cũ chỉ nhận đúng 8,5% răng hàm khoẻ, LeNet mới 62%.
 
 ## Phải hiểu
 

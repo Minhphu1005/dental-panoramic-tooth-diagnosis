@@ -64,6 +64,52 @@ Số răng mỗi lớp ở mỗi tập:
 - Normal = "không có khung bệnh trong tập (c)", không phải răng khoẻ hoàn toàn: có răng đã trám, bọc mão hoặc chữa tuỷ.
 - Một nửa răng Normal là răng cửa và răng nanh, còn Impacted toàn là răng hàm. Mô hình có thể đoán theo loại răng. Chỉ dùng tỉ lệ rộng/cao của khung đã đạt Macro-F1 0,32 trên val.
 
+## Quyết định xử lý dataset (đọc trước khi dùng `cls5`)
+
+Trạng thái: **Plan** = theo PLAN/CHECKLIST. **TV1** = TV1 tự chọn, nhóm có thể đổi. **Chờ chốt** = cần cả nhóm đồng ý.
+
+| # | Quyết định | Vì sao | Ảnh hưởng | Trạng thái |
+|---|---|---|---|---|
+| 1 | Train chính thức → train/val 85/15; val + test chính thức → test | Giữ test độc lập, chỉ chạy một lần | 575 / 102 / 294 ảnh | Plan |
+| 2 | Chia theo ảnh panoramic. Thử 2.000 cách chia, chọn cách có tỉ lệ lớp cân nhất (seed 42) | Răng cùng ảnh mà nằm ở hai tập là rò rỉ dữ liệu | Val chiếm 14,9–15,8% ở mọi lớp | Plan; cách chọn do TV1 |
+| 3 | Bỏ `train_332` khỏi train | Trùng hệt `test_181` | 1 ảnh | TV1 |
+| 4 | Nhãn test: çürük → Caries, gömülü → Impacted, lezyon → Periapical Lesion, sağlam → Normal | Nghĩa của từ tương ứng trực tiếp | Không có bảng quy đổi chính thức từ DENTEX | TV1 |
+| 5 | Nhãn test: **kanal (chữa tuỷ) → Deep Caries** | Sâu tới tuỷ thường phải chữa tuỷ. Đây là suy luận, chưa có nguồn xác nhận | 137/167 răng Deep Caries của test. Không ảnh hưởng train/val | **Chờ chốt** |
+| 6 | Bỏ nhãn test küretaj (nạo), çekim (nhổ), kırık (gãy) | Không ứng với lớp nào | Bỏ 305 khung; các răng này cũng không được lấy làm Normal | TV1 |
+| 7 | Mỗi răng một nhãn, ưu tiên Periapical Lesion > Impacted > Deep Caries > Caries | Bài toán là một nhãn mỗi răng; giữ lớp hiếm và bệnh nặng hơn | Gộp 106 khung | **Chờ chốt** |
+| 8 | Hai khung có IoU > 0,5 là cùng một răng, không so bằng số răng | DENTEX ghi sai số ở vài răng | Dùng khi gộp ở mục 7 | TV1 |
+| 9 | Normal lấy từ khung của ảnh (b) trùng hệt ảnh (c), thay cho việc tự vẽ (C3) | PLAN cho phép; khỏi vẽ tay | Có 8.045 răng để chọn | Plan |
+| 10 | Chỉ nhận Normal khi số răng không có trong nhãn (c) **và** IoU với mọi khung (c) ≤ 0,3 | Tránh lấy nhầm răng bệnh bị ghi sai số | Không răng Normal nào trùng răng có khung bệnh | TV1 |
+| 11 | Normal lấy đều 4 nhóm răng: 300 răng/nhóm cho train + val, 100 răng/nhóm cho test | Tránh lớp Normal chỉ gồm một loại răng | 1.600 răng (PLAN ước khoảng 1.200) | **Chờ chốt** |
+| 12 | Bỏ ảnh (c) không có khung nào | Không rõ là ảnh khoẻ hay chưa gán nhãn | 27 ảnh train, 4 ảnh val chính thức | TV1 |
+| 13 | Nới khung tổng 15% (7,5% mỗi bên) | Lấy thêm xương quanh chóp răng; CHECKLIST cho 10–20% | Đổi bằng `--margin` | TV1 |
+| 14 | Đệm đen thành vuông rồi resize 224, ảnh xám | Răng không bị méo | Phần đệm làm lộ tỉ lệ khung | Plan |
+| 15 | Không tăng tương phản (CLAHE) ở bản chính | Để dành cho ablation của TV1 | Bật bằng `--clahe` | TV1 |
+
+### Cách dùng
+- Dùng chung `DENTEX_crops/cls5.zip` trên Drive. Không tự cắt hoặc chia lại, để các mô hình so sánh công bằng.
+- Không chọn mô hình hay chỉnh tham số theo điểm test.
+- Lệch lớp: train có 1.819 Caries nhưng chỉ 134 Periapical Lesion. `train.py` đã bật class weight sẵn.
+- Khi báo cáo điểm test, nên tách theo cột `source_set`: `val` (251 răng) cùng hệ nhãn với train, `test` (1.501 răng) dùng nhãn quy đổi ở mục 4–6. Hai phần chênh nhau nhiều thì có thể do khác hệ nhãn, không hẳn do mô hình.
+
+Các cột của `split.csv`:
+
+| Cột | Ý nghĩa |
+|---|---|
+| `path`, `label`, `split`, `source_image` | Theo quy ước trong README |
+| `source_set` | Tập gốc của DENTEX: train / val / test |
+| `fdi`, `group` | Số răng theo FDI và nhóm răng. Chỉ để tham khảo vì DENTEX có vài răng ghi sai số |
+| `x`, `y`, `w`, `h` | Khung gốc trên ảnh panoramic, trước khi nới |
+
+### Muốn đổi quyết định
+Quy tắc ở mục 5, 7, 8, 11 nằm ở đầu `prepare_data.py` (`TEST_LABEL_MAP`, `PRIORITY`, `SAME_TOOTH_IOU`, `NORMAL_PER_GROUP`). Sửa rồi chạy lại để tạo zip mới:
+
+```bash
+python prepare_data.py --eda-dir /content/drive/MyDrive/HK7-ML-CK/eda --out-dir /content/drive/MyDrive/HK7-ML-CK/DENTEX_crops
+```
+
+Lệnh này ghi đè `cls5.zip`, nên báo nhóm trước khi chạy. Đổi mục 7, 8 hoặc 11 làm train/val thay đổi, các mô hình đã train phải train lại. Đổi mục 5 chỉ ảnh hưởng test.
+
 ## TV1.4. LeNet-5
 
 | Lớp | Cách tính | Tham số |

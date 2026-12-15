@@ -24,9 +24,36 @@
 - [ ] Chấm LeNet đầu tiên của TV1 bằng `evaluate.py`
 
 ### Khi có `cls5/`
-- [ ] Train MobileNetV2 (Colab/Kaggle, GPU)
-- [ ] Thí nghiệm: `mobilenetv2_050`; `--no-augment`
+- [x] Kiểm tra `cls5.zip` bản mới: không rò rỉ giữa các tập, đã sửa lỗi viền đen ở Normal; còn răng 36 của `train_696.png` (val) có 2 nhãn
+- [x] Train MobileNetV2 (Kaggle, GPU T4, notebook `kaggle_tv3_mobilenetv2.ipynb`)
+- [x] Thí nghiệm: `mobilenetv2_050`; `--no-augment` (kết quả bên dưới)
 - [ ] Grad-CAM cho cả 4 mô hình (`evaluate.py --gradcam 16`)
+
+### Kết quả trên val (718 răng)
+
+Cùng dữ liệu, seed 42, 30 epoch, AdamW lr 1e-3, weight decay 1e-4, batch 32, class weight, GPU T4 (Kaggle).
+Mỗi cấu hình mới chạy 1 seed; Macro-F1 trên val dao động khoảng ±0,03 giữa các epoch liền nhau.
+
+| Run | Tham số | Accuracy | Macro-F1 | Weighted-F1 | Loss val | ms/ảnh (GPU, batch 1) |
+|---|---|---|---|---|---|---|
+| `cls5_mobilenetv2` (gốc) | 2.229.701 | 0,625 | **0,612** | 0,630 | 0,94 | 4,9 |
+| `cls5_mobilenetv2_050` (width 0.5) | 693.797 | 0,589 | 0,556 | 0,604 | 0,99 | 5,2 |
+| `cls5_mobilenetv2_noaug` (không augmentation) | 2.229.701 | 0,617 | 0,542 | 0,610 | 1,75 | 5,0 |
+
+F1 từng lớp:
+
+| Lớp (số mẫu val) | Gốc | Width 0.5 | Không aug |
+|---|---|---|---|
+| Caries (335) | 0,639 | 0,643 | 0,681 |
+| Deep Caries (80) | 0,485 | 0,426 | 0,380 |
+| Periapical Lesion (24) | 0,469 | 0,326 | 0,278 |
+| Impacted (90) | 0,894 | 0,865 | 0,874 |
+| Normal (189) | 0,572 | 0,521 | 0,499 |
+
+Quan sát:
+- Gốc: lỗi nhiều nhất là Caries bị đoán thành Normal (85/335, 25%). Từ khoảng epoch 20, loss train vẫn giảm (0,40) nhưng loss val đi lên lại (đáy 0,86).
+- Width 0.5: ít hơn 3,2 lần tham số, Macro-F1 giảm 0,056; giảm nhiều nhất ở lớp hiếm (Periapical). Trên GPU tốc độ gần như không đổi.
+- Không augmentation: train đạt gần 100% accuracy, loss val tăng lên 2,9, Macro-F1 giảm 0,07, lớp hiếm giảm mạnh (Periapical recall 0,21). Accuracy gần bằng gốc nhờ lớp đông nhất (Caries) nên phải nhìn Macro-F1.
 
 ### Cuối kỳ
 - [ ] Test cuối MobileNetV2, chạy **một lần** (`--split test --final-test`)

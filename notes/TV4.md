@@ -9,10 +9,10 @@
 | Nhánh `tv4`, commit đầu (`notes/TV4.md`) | Xong |
 | Merge `tv1` vào `tv4` để dùng lại `prepare_data.py` | Xong |
 | Đọc paper DenseNet, Transfer learning, CheXNet | Xong |
-| `models/densenet.py` (DenseNet-121, tên layer giống torchvision) | Xong, còn đo batch size tối đa trên Colab |
+| `models/densenet.py` (DenseNet-121, tên layer giống torchvision) | Xong |
 | Data T3 `tooth4/` (`prepare_data.py --task tooth`, PR cho TV1) | Chưa làm |
 | Chạy thử T3 | Chưa làm |
-| 4 lượt train: từ đầu / pretrain T3 / fine-tune từ T3 / fine-tune từ ImageNet | Chưa làm |
+| 4 lượt train: từ đầu / pretrain T3 / fine-tune từ T3 / fine-tune từ ImageNet | A (từ đầu) xong: val Macro-F1 0,6548. Còn B, C, D |
 | Mục báo cáo Transfer learning + Nhận xét, kết luận + slide | Chưa làm |
 
 Không cần vẽ khung tay (C3): răng Normal đã lấy từ khung tập (b) trùng ảnh với tập (c) (TV1 làm trong `cls5`).
@@ -44,7 +44,43 @@ Không cần vẽ khung tay (C3): răng Normal đã lấy từ khung tập (b) t
 - So với `torchvision.models.densenet121()`: 727 key giống hệt và cùng thứ tự, `load_state_dict(strict=True)` không lỗi, `eval()` cùng input thì `allclose(atol=1e-5)` đúng.
 - `pretrained=True`: bỏ `classifier.*`, nạp 725/727 key. Bản 1 kênh (`conv0` cộng theo kênh) với ảnh xám cho `features` giống torchvision với cùng ảnh lặp thành 3 kênh.
 - `python train.py --model densenet121 --overfit-test --synthetic --img-size 112`: loss 1,6503 → 0,00011, acc 100% sau 100 bước. Chạy ảnh 112 vì máy local chỉ có RTX 3050 Ti 4 GB: ảnh 224 với batch 32 làm đầy VRAM nên rất chậm.
-- Chưa làm: `--synthetic --epochs 2 --amp` trên Colab để ghi batch size tối đa (thử 32, lỗi thì 16).
+- Colab L4 (23 GB), ảnh 224, 1 kênh, `--amp`, đo forward + backward (2026-12-17):
+
+  | Batch size | Peak VRAM | Ảnh/giây |
+  |---|---|---|
+  | 32 | 2,12 GB | 315 |
+  | 64 | 4,11 GB | 356 |
+  | 128 | 8,04 GB | 331 |
+
+  Batch 32 (giống cả nhóm) dư VRAM xa. Batch to hơn gần như không nhanh hơn.
+
+### Lượt A. DenseNet-121 train từ đầu trên `cls5`
+
+Lệnh: `--model densenet121 --task cls5 --epochs 50 --batch-size 32 --lr 1e-3 --weight-decay 1e-4 --patience 10 --amp --seed 42`, Colab L4, 13,6 giây/epoch, tổng khoảng 11,5 phút. Kết quả ở `MyDrive/TV4_densenet/outputs/cls5_densenet121_scratch/`.
+
+- Overfit test 32 crop thật: loss 1,6712 → 0,00011, acc 100%.
+- Chạy đủ 50 epoch, early stopping không dừng sớm. Best ở epoch 49: **val Macro-F1 0,6548**, val acc 0,6462.
+- Epoch 50: train Macro-F1 0,830, val 0,645, chênh 0,18.
+- Từ epoch 34 đến 49, val loss tăng (0,857 → 0,949) nhưng val Macro-F1 vẫn tăng (0,612 → 0,655). Hai chỉ số đo hai thứ khác nhau:
+  - Macro-F1 chỉ xét `argmax` (đoán đúng hay sai).
+  - Cross-entropy xét xác suất gán cho lớp đúng, $-\log p_{\text{đúng}}$. Một crop đoán sai mà càng tự tin thì loss càng lớn, không có giới hạn trên.
+- Kiểm chứng: chạy lại `best.pt` trên máy local cho ra val loss 0,9494 và Macro-F1 0,6548, khớp với log. 39/718 crop có $p_{\text{đúng}} < 0{,}05$ (loss mỗi crop ≥ 3,0) chiếm 48% tổng val loss. Crop sai gánh 85,5% tổng loss.
+- Kết luận: sau epoch 34, mô hình đoán đúng thêm vài crop nhưng ngày càng tự tin quá mức với các crop nó đoán sai. Đây là overfit về độ tự tin (calibration), chưa phải overfit làm giảm Macro-F1. Chọn `best.pt` theo val Macro-F1 (luật chung của nhóm) là đúng.
+- Nên tự cảnh giác: chênh lệch nhỏ giữa các epoch cuối (0,6465 so với 0,6548) chỉ ứng với vài crop. Periapical Lesion chỉ có 24 crop, nên 1 crop đổi kết quả là F1 lớp đó đổi khoảng 0,03. Điểm val cũng lạc quan hơn thực tế vì đã dùng val để chọn epoch; số cuối cùng phải lấy từ tập test.
+- 20 epoch đầu val dao động mạnh (ví dụ epoch 18 → 19: 0,505 → 0,353), do LR `1e-3` còn cao.
+
+Confusion matrix trên val (hàng = nhãn thật, cột = dự đoán), F1 tự tính từ ma trận:
+
+| Thật \ Dự đoán | Caries | Deep Caries | Periapical | Impacted | Normal | F1 |
+|---|---|---|---|---|---|---|
+| Caries (335) | **201** | 31 | 5 | 6 | 92 | 0,659 |
+| Deep Caries (80) | 22 | **46** | 1 | 3 | 8 | 0,541 |
+| Periapical Lesion (24) | 2 | 3 | **16** | 0 | 3 | 0,627 |
+| Impacted (90) | 0 | 1 | 0 | **82** | 7 | 0,877 |
+| Normal (189) | 50 | 9 | 5 | 6 | **119** | 0,570 |
+
+- Impacted dễ nhất (răng mọc lệch khác hẳn về hình dạng).
+- Nhầm nhiều nhất là Caries ↔ Normal (92 + 50 crop), rồi Caries ↔ Deep Caries (31 + 22).
 
 ## Phải hiểu
 

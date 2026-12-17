@@ -8,8 +8,8 @@
 |---|---|
 | Nhánh `tv4`, commit đầu (`notes/TV4.md`) | Xong |
 | Merge `tv1` vào `tv4` để dùng lại `prepare_data.py` | Xong |
-| Đọc paper DenseNet, Transfer learning, CheXNet | Chưa làm |
-| `models/densenet.py` (DenseNet-121, tên layer giống torchvision) | Chưa làm |
+| Đọc paper DenseNet, Transfer learning, CheXNet | Xong |
+| `models/densenet.py` (DenseNet-121, tên layer giống torchvision) | Xong, còn đo batch size tối đa trên Colab |
 | Data T3 `tooth4/` (`prepare_data.py --task tooth`, PR cho TV1) | Chưa làm |
 | Chạy thử T3 | Chưa làm |
 | 4 lượt train: từ đầu / pretrain T3 / fine-tune từ T3 / fine-tune từ ImageNet | Chưa làm |
@@ -24,7 +24,27 @@ Không cần vẽ khung tay (C3): răng Normal đã lấy từ khung tập (b) t
 
 ## Kết quả
 
-Chưa có.
+### TV4.2. `models/densenet.py`
+
+Đăng ký tên `densenet121` (hoặc `densenet`). Các thay đổi so với bản gốc ghi ở đầu file.
+
+| Phần | Cách tính | Tham số |
+|---|---|---|
+| Dense layer đầu block 1 (vào 64 kênh) | $2 \cdot 64 + 64 \cdot 128 + 2 \cdot 128 + 3 \cdot 3 \cdot 128 \cdot 32$ | 45.440 |
+| Dense block 1 (6 layer) | | 335.040 |
+| Transition 1 (256 → 128) | $2 \cdot 256 + 256 \cdot 128$ | 33.280 |
+| `conv0` 1 kênh / 3 kênh | $7 \cdot 7 \cdot 64 \cdot C_{in}$ | 3.136 / 9.408 |
+| `classifier` 1024 → 5 | $1024 \cdot 5 + 5$ | 5.125 |
+| **Cả mạng, 1 kênh, 5 lớp** | | **6.952.709** |
+| **Cả mạng, 3 kênh, 5 lớp** | | **6.958.981** |
+
+Đã kiểm tra:
+
+- `model(torch.randn(8, 1, 224, 224))` ra `(8, 5)`.
+- So với `torchvision.models.densenet121()`: 727 key giống hệt và cùng thứ tự, `load_state_dict(strict=True)` không lỗi, `eval()` cùng input thì `allclose(atol=1e-5)` đúng.
+- `pretrained=True`: bỏ `classifier.*`, nạp 725/727 key. Bản 1 kênh (`conv0` cộng theo kênh) với ảnh xám cho `features` giống torchvision với cùng ảnh lặp thành 3 kênh.
+- `python train.py --model densenet121 --overfit-test --synthetic --img-size 112`: loss 1,6503 → 0,00011, acc 100% sau 100 bước. Chạy ảnh 112 vì máy local chỉ có RTX 3050 Ti 4 GB: ảnh 224 với batch 32 làm đầy VRAM nên rất chậm.
+- Chưa làm: `--synthetic --epochs 2 --amp` trên Colab để ghi batch size tối đa (thử 32, lỗi thì 16).
 
 ## Phải hiểu
 

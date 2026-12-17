@@ -12,7 +12,7 @@
 | `models/densenet.py` (DenseNet-121, tên layer giống torchvision) | Xong |
 | Data T3 `tooth4/` (`prepare_data.py --task tooth`, PR cho TV1) | Chưa làm |
 | Chạy thử T3 | Chưa làm |
-| 4 lượt train: từ đầu / pretrain T3 / fine-tune từ T3 / fine-tune từ ImageNet | A (từ đầu) xong: val Macro-F1 0,6548. Còn B, C, D |
+| 4 lượt train: từ đầu / pretrain T3 / fine-tune từ T3 / fine-tune từ ImageNet | A (từ đầu) xong: val Macro-F1 0,6548. D (ImageNet) xong: 0,7196. Còn B, C |
 | Mục báo cáo Transfer learning + Nhận xét, kết luận + slide | Chưa làm |
 
 Không cần vẽ khung tay (C3): răng Normal đã lấy từ khung tập (b) trùng ảnh với tập (c) (TV1 làm trong `cls5`).
@@ -82,6 +82,45 @@ Confusion matrix trên val (hàng = nhãn thật, cột = dự đoán), F1 tự 
 - Impacted dễ nhất (răng mọc lệch khác hẳn về hình dạng).
 - Nhầm nhiều nhất là Caries ↔ Normal (92 + 50 crop), rồi Caries ↔ Deep Caries (31 + 22).
 
+### Lượt D. DenseNet-121 fine-tune từ ImageNet trên `cls5`
+
+Lệnh giống lượt A, chỉ khác `--pretrained --lr 1e-4`. `train.py --pretrained` ép `in_channels = 3`: ảnh xám lặp thành 3 kênh, chuẩn hóa mean/std ImageNet, rồi gọi `_load_imagenet_weights(model, 3)` trong `models/densenet.py` (nạp 725/727 tensor, `classifier` mới). Nhánh 1 kênh (cộng `conv0`) không được dùng. Notebook: `MyDrive/TV4_densenet/tv4_densenet_cls5_imagenet.ipynb`. Kết quả: `.../outputs/cls5_densenet121_imagenet/`.
+
+- Overfit test: loss 1,7340 → 0,00259, acc 100%.
+- 14,9 giây/epoch. Early stopping dừng ở epoch 25 (best ở epoch 15, rồi 10 epoch không tăng), tổng khoảng 6 phút.
+- Best ở epoch 15: **val Macro-F1 0,7196**, val acc 0,7214. Chạy lại `best.pt` trên máy local (FP32) ra 0,7189: lệch 1 crop Caries so với Colab (AMP FP16), chấp nhận được.
+
+| | A từ đầu | D ImageNet | D − A |
+|---|---|---|---|
+| val Macro-F1 | 0,655 | **0,720** | +0,065 |
+| val acc | 0,646 | 0,721 | +0,075 |
+| Best epoch | 49 | 15 | |
+| Epoch đầu tiên val F1 ≥ 0,6 | 34 | **2** | |
+| F1 Caries | 0,659 | 0,738 | +0,079 |
+| F1 Deep Caries | 0,541 | 0,616 | +0,075 |
+| F1 Periapical Lesion | 0,627 | 0,692 | +0,065 |
+| F1 Impacted | 0,877 | 0,892 | +0,015 |
+| F1 Normal | 0,569 | 0,659 | +0,089 |
+
+Confusion matrix D trên val (hàng = thật, cột = dự đoán):
+
+| Thật \ Dự đoán | Caries | Deep Caries | Periapical | Impacted | Normal |
+|---|---|---|---|---|---|
+| Caries (335) | **237** | 15 | 3 | 6 | 74 |
+| Deep Caries (80) | 25 | **45** | 3 | 0 | 7 |
+| Periapical Lesion (24) | 3 | 2 | **18** | 0 | 1 |
+| Impacted (90) | 1 | 2 | 0 | **83** | 4 |
+| Normal (189) | 41 | 2 | 4 | 7 | **135** |
+
+Nhận xét:
+
+- Dự đoán "từ đầu < ImageNet" đúng. Lớp nào cũng tăng. Impacted tăng ít nhất vì lượt A đã làm tốt lớp này.
+- Hội tụ rất nhanh: val F1 vượt 0,6 ngay epoch 2, lượt A mất 34 epoch.
+- Overfit mạnh và sớm: train Macro-F1 lên 0,99, train loss 0,03. Val loss thấp nhất 0,733 ở epoch 6 rồi tăng lên khoảng 1,2–1,3. Val F1 dao động trong khoảng 0,66–0,72 từ epoch 10.
+- Caries ↔ Normal vẫn là cặp nhầm nhiều nhất (74 + 41 = 115 crop, lượt A là 142).
+- Hai lượt khác nhau 3 thứ cùng lúc: khởi tạo, LR (`1e-3` so với `1e-4`), số kênh và cách chuẩn hóa. Khi viết báo cáo phải nói rõ phần tăng này đến từ cả gói "fine-tune từ ImageNet", không chỉ từ trọng số.
+- Chênh 0,065 lớn hơn nhiều so với mức dao động giữa các epoch của D (khoảng ±0,02), nên có thể tin là D tốt hơn A trên val. Số cuối vẫn phải lấy từ tập test.
+
 ## Phải hiểu
 
 ### C1. Setup
@@ -128,7 +167,7 @@ Confusion matrix trên val (hàng = nhãn thật, cột = dự đoán), F1 tự 
 - Fine-tune toàn bộ khác feature extraction (đóng băng backbone) ra sao? Vì sao fine-tune dùng learning rate nhỏ hơn?
   - Trả lời:
 - ImageNet là ảnh màu tự nhiên, data mình là X-quang xám. Dự đoán: pretrain ImageNet có giúp không? So với pretrain T3 thì sao?
-  - Dự đoán (ghi trước khi train, tuần 2 đối chiếu):
+  - Dự đoán (ghi trước khi train, tuần 2 đối chiếu): từ đầu < pretrain T3 < pretrain ImageNet.
 
 ### TV4.2. `models/densenet.py`
 - Trọng số pretrained là gì? Vì sao chỉ nạp được khi tên và shape khớp?

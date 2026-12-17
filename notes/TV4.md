@@ -10,7 +10,7 @@
 | Merge `tv1` vào `tv4` để dùng lại `prepare_data.py` | Xong |
 | Đọc paper DenseNet, Transfer learning, CheXNet | Xong |
 | `models/densenet.py` (DenseNet-121, tên layer giống torchvision) | Xong |
-| Data T3 `tooth4/` (`prepare_data.py --task tooth`, PR cho TV1) | Chưa làm |
+| Data T3 `tooth4/` (`prepare_data.py --task tooth`, PR cho TV1) | `tooth4.zip` đã lên Drive. Còn PR cho TV1 |
 | Chạy thử T3 | Chưa làm |
 | 4 lượt train: từ đầu / pretrain T3 / fine-tune từ T3 / fine-tune từ ImageNet | A (từ đầu) xong: val Macro-F1 0,6548. D (ImageNet) xong: 0,7196. Còn B, C |
 | Mục báo cáo Transfer learning + Nhận xét, kết luận + slide | Chưa làm |
@@ -20,7 +20,7 @@ Không cần vẽ khung tay (C3): răng Normal đã lấy từ khung tập (b) t
 ## Cần báo nhóm
 
 - TV4 đổi từ "ResNet-18 pretrained gọi thư viện" sang **DenseNet-121 tự viết**, so sánh 3 cách khởi tạo: train từ đầu, pretrain T3 (`tooth4`), pretrain ImageNet. Bản pretrain ImageNet vẫn giữ vai trò mô hình đối chiếu như PLAN.
-- `tooth4` do TV4 làm. Loại 103 ảnh (b) trùng val/test chính thức của (c) theo `eda/overlap_pairs.csv` của TV1.
+- `tooth4` do TV4 làm. Loại 103 ảnh (b) trùng val/test chính thức của (c) theo `eda/overlap_pairs.csv` của TV1, và loại thêm 42 ảnh (b) trùng val của `cls5` (tổng 145).
 
 ## Kết quả
 
@@ -53,6 +53,32 @@ Không cần vẽ khung tay (C3): răng Normal đã lấy từ khung tập (b) t
   | 128 | 8,04 GB | 331 |
 
   Batch 32 (giống cả nhóm) dư VRAM xa. Batch to hơn gần như không nhanh hơn.
+
+### TV4.3. Data T3 `tooth4`
+
+`prepare_data.py --task tooth` (hàm `load_tooth_boxes`). Notebook: `MyDrive/TV4_densenet/tv4_tooth4_prepare.ipynb`. Kết quả: `HK7-ML-CK/DENTEX_crops/tooth4.zip` (155 MB) và `tooth4_preview/`.
+
+- Nguồn: mọi khung răng của tập (b) (634 ảnh, 18.095 khung). Nhãn lấy từ cột `group` của `annotations_all.csv`: cửa (răng 1–2) → Incisor, nanh (3) → Canine, tiền hàm (4–5) → Premolar, hàm (6–8) → Molar. Bỏ 6 khung nhỏ hơn 30 px. Cắt giống `cls5`: nới khung 15%, đệm đen thành hình vuông, resize 224.
+- Loại 145 ảnh (b) trùng ảnh mà `cls5` dùng để chọn hoặc chấm mô hình:
+  - 85 trùng test chính thức, 18 trùng val chính thức (cả hai nằm trong test của `cls5`).
+  - 42 trùng ảnh (c)-train mà TV1 chia vào **val của `cls5`**. Lượt C chọn `best.pt` bằng val này, nên backbone không được thấy các ảnh đó lúc pretrain. Danh sách val/test của `cls5` tính lại bằng `load_boxes` với cùng seed 42; đã đối chiếu khớp với `cls5/split.csv`.
+- Loại thêm 11 ảnh trùng hệt nhau ngay trong (b) (giữ một bản mỗi nhóm).
+- Chia theo ảnh, seed 42: 70% train / 15% val / 15% test.
+
+| Lớp | train | val | test | Tổng | Tỉ lệ |
+|---|---|---|---|---|---|
+| Incisor | 2.626 | 568 | 571 | 3.765 | 27,6% |
+| Canine | 1.315 | 281 | 283 | 1.879 | 13,8% |
+| Premolar | 2.464 | 542 | 546 | 3.552 | 26,1% |
+| Molar | 3.079 | 666 | 687 | 4.432 | 32,5% |
+| **Tổng crop** | **9.484** | **2.057** | **2.087** | **13.628** | |
+| Số ảnh | 334 | 72 | 72 | 478 | |
+
+Xem preview bằng mắt:
+
+- `crops_16.png`: nhãn khớp hình. Incisor và Canine hẹp, một chân; Molar to, nhiều chân. Răng hàm trên có thân răng ở dưới crop, hàm dưới ở trên crop.
+- `boxes_*.png`: số FDI tăng dần từ giữa ra hai bên. Bên trái ảnh là bên phải bệnh nhân (chữ R).
+- Giới hạn: nhiều khung đè nhau (ví dụ 16 lấn sang 15 và 17), nên crop thường dính một phần răng bên cạnh. Có răng bọc kim loại (vùng trắng sáng).
 
 ### Lượt A. DenseNet-121 train từ đầu trên `cls5`
 

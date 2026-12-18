@@ -12,7 +12,7 @@
 | `models/densenet.py` (DenseNet-121, tên layer giống torchvision) | Xong |
 | Data T3 `tooth4/` (`prepare_data.py --task tooth`, PR cho TV1) | `tooth4.zip` đã lên Drive. Còn PR cho TV1 |
 | Chạy thử T3 | Xong (chính là lượt B) |
-| 4 lượt train: từ đầu / pretrain T3 / fine-tune từ T3 / fine-tune từ ImageNet | A (từ đầu) xong: val Macro-F1 0,6548. D (ImageNet) xong: 0,7196. B (pretrain T3) xong: val Macro-F1 `tooth4` 0,9479. C (fine-tune từ T3, LR `1e-4`) xong: 0,6367. Còn C với LR `1e-3` |
+| 4 lượt train: từ đầu / pretrain T3 / fine-tune từ T3 / fine-tune từ ImageNet | A (từ đầu) xong: val Macro-F1 0,6548. D (ImageNet) xong: 0,7196. B (pretrain T3) xong: val Macro-F1 `tooth4` 0,9479. C (fine-tune từ T3, LR `1e-4`) xong: 0,6367. C2 (fine-tune từ T3, LR `1e-3`) xong: 0,6605. Còn chấm test A, C2, D |
 | Mục báo cáo Transfer learning + Nhận xét, kết luận + slide | Chưa làm |
 
 Không cần vẽ khung tay (C3): răng Normal đã lấy từ khung tập (b) trùng ảnh với tập (c) (TV1 làm trong `cls5`).
@@ -218,6 +218,46 @@ Nhận xét:
 - Giải thích có thể: T3 giải được bằng **hình dạng tổng thể** (chân, thân, kích thước), còn bệnh nằm ở **chi tiết cục bộ** (vùng tối nhỏ trên men, quanh chóp). Feature của B nhóm theo loại răng, không theo bệnh (t-SNE). Feature ImageNet tổng quát hơn (cạnh, vân, đốm ở nhiều cỡ) và học từ 1,2 triệu ảnh so với 13,6 nghìn crop. Khớp với Yosinski 2014: lớp càng sâu càng đặc thù cho bài pretrain.
 - Đường cong: C ổn định nhất (val không nhảy như A, val loss không vọt lên như D, thấp nhất 0,879 ở epoch 14) và overfit ít nhất (train F1 0,77, val 0,64). Nhưng C **underfit**: train F1 chỉ 0,77 (A khoảng 0,83, D 0,97), train loss đứng ở khoảng 0,43 khi LR cosine đã gần 0.
 - C khác A hai thứ cùng lúc: khởi tạo và LR (`1e-4` so với `1e-3`). Chưa thể kết luận "T3 không giúp" cho tới khi chạy C với LR `1e-3` (giống hệt A, chỉ khác khởi tạo).
+
+### Lượt C2. Giống lượt C nhưng LR `1e-3`
+
+Lệnh giống hệt lượt A, chỉ thêm `--init-from .../tooth4_densenet121_scratch/best.pt`. C2 khác A **đúng một thứ**: khởi tạo. Notebook: `MyDrive/TV4_densenet/tv4_densenet_cls5_from_tooth4_lr1e-3.ipynb`. Kết quả: `.../outputs/cls5_densenet121_from_tooth4_lr1e-3/`.
+
+- Overfit test: loss 1,9627 → 0,00017 (bước 20 đã 0,062). Lượt C FAILED ở 100 bước đúng là do LR nhỏ.
+- 14 giây/epoch. Early stopping dừng ở epoch 44 (best ở epoch 34), tổng khoảng 10 phút.
+- Best ở epoch 34: **val Macro-F1 0,6605**, val acc 0,6727.
+
+| | A từ đầu | C (T3, `1e-4`) | C2 (T3, `1e-3`) | D ImageNet | C2 − A |
+|---|---|---|---|---|---|
+| val Macro-F1 | 0,655 | 0,637 | 0,661 | **0,720** | +0,006 |
+| val acc | 0,646 | 0,656 | 0,673 | 0,721 | +0,026 |
+| Best epoch | 49 | 38 | 34 | 15 | |
+| Epoch đầu tiên val F1 ≥ 0,6 | 34 | 27 | 15 | 2 | |
+| Train F1 ở best epoch | 0,822 | 0,768 | 0,938 | 0,965 | |
+| F1 Caries | 0,659 | 0,683 | 0,714 | 0,738 | +0,055 |
+| F1 Deep Caries | 0,541 | 0,508 | 0,506 | 0,616 | −0,036 |
+| F1 Periapical Lesion | 0,627 | 0,515 | 0,625 | 0,692 | −0,002 |
+| F1 Impacted | 0,877 | 0,877 | 0,889 | 0,892 | +0,012 |
+| F1 Normal | 0,569 | 0,600 | 0,569 | 0,659 | 0,000 |
+
+Confusion matrix C2 trên val (hàng = thật, cột = dự đoán):
+
+| Thật \ Dự đoán | Caries | Deep Caries | Periapical | Impacted | Normal |
+|---|---|---|---|---|---|
+| Caries (335) | **246** | 34 | 4 | 4 | 47 |
+| Deep Caries (80) | 29 | **45** | 1 | 2 | 3 |
+| Periapical Lesion (24) | 4 | 5 | **15** | 0 | 0 |
+| Impacted (90) | 0 | 5 | 0 | **80** | 5 |
+| Normal (189) | 75 | 9 | 4 | 4 | **97** |
+
+Nhận xét:
+
+- **Pretrain T3 không làm tăng Macro-F1.** C2 − A = +0,006, trong khi val F1 của C2 trong 15 epoch cuối dao động 0,614–0,660. Thứ tự: từ đầu ≈ T3 < ImageNet. Dự đoán "từ đầu < T3 < ImageNet" đúng ở ImageNet, sai ở T3.
+- T3 giúp **hội tụ nhanh hơn**: val F1 vượt 0,6 ở epoch 15 (A: epoch 34). Backbone đã biết hình dạng răng, nhưng điểm cuối vẫn ngang A.
+- LR quyết định underfit hay overfit: C (`1e-4`) underfit (train F1 0,77); C2 (`1e-3`) overfit mạnh (train 0,94, val 0,66, chênh 0,28; val loss thấp nhất 0,794 ở epoch 13 rồi tăng lên khoảng 1,65). Không mức LR nào vượt A rõ, nên kết luận không phụ thuộc vào việc chọn LR.
+- C2 đoán Caries tốt hơn (246/335) nhưng đẩy nhiều Normal sang Caries hơn (75 crop, A là 50). Tổng nhầm Caries ↔ Normal: A 142, C2 122, D 115.
+- Giới hạn: mỗi lượt 1 seed (42). Chênh khoảng 0,02 giữa A, C, C2 không phân biệt được với nhiễu; chỉ khoảng cách của D (+0,06) đủ lớn. Mọi số trên là val, đã dùng để chọn epoch.
+- Mô hình đem chấm test: A, C2 (chọn C2 thay C vì val cao hơn), D. Mỗi mô hình chấm test đúng một lần.
 
 ## Phải hiểu
 

@@ -11,8 +11,8 @@
 | Đọc paper DenseNet, Transfer learning, CheXNet | Xong |
 | `models/densenet.py` (DenseNet-121, tên layer giống torchvision) | Xong |
 | Data T3 `tooth4/` (`prepare_data.py --task tooth`, PR cho TV1) | `tooth4.zip` đã lên Drive. Còn PR cho TV1 |
-| Chạy thử T3 | Chưa làm |
-| 4 lượt train: từ đầu / pretrain T3 / fine-tune từ T3 / fine-tune từ ImageNet | A (từ đầu) xong: val Macro-F1 0,6548. D (ImageNet) xong: 0,7196. Còn B, C |
+| Chạy thử T3 | Xong (chính là lượt B) |
+| 4 lượt train: từ đầu / pretrain T3 / fine-tune từ T3 / fine-tune từ ImageNet | A (từ đầu) xong: val Macro-F1 0,6548. D (ImageNet) xong: 0,7196. B (pretrain T3) xong: val Macro-F1 `tooth4` 0,9479. Còn C |
 | Mục báo cáo Transfer learning + Nhận xét, kết luận + slide | Chưa làm |
 
 Không cần vẽ khung tay (C3): răng Normal đã lấy từ khung tập (b) trùng ảnh với tập (c) (TV1 làm trong `cls5`).
@@ -146,6 +146,30 @@ Nhận xét:
 - Caries ↔ Normal vẫn là cặp nhầm nhiều nhất (74 + 41 = 115 crop, lượt A là 142).
 - Hai lượt khác nhau 3 thứ cùng lúc: khởi tạo, LR (`1e-3` so với `1e-4`), số kênh và cách chuẩn hóa. Khi viết báo cáo phải nói rõ phần tăng này đến từ cả gói "fine-tune từ ImageNet", không chỉ từ trọng số.
 - Chênh 0,065 lớn hơn nhiều so với mức dao động giữa các epoch của D (khoảng ±0,02), nên có thể tin là D tốt hơn A trên val. Số cuối vẫn phải lấy từ tập test.
+
+### Lượt B. DenseNet-121 train từ đầu trên `tooth4` (pretrain T3)
+
+Lệnh giống lượt A, chỉ đổi `--task tooth4 --data-dir /content/data/tooth4`. Giữ 1 kênh, chuẩn hóa 0,5 / 0,5 để lượt C nhận đúng loại input. Notebook: `MyDrive/TV4_densenet/tv4_densenet_tooth4_scratch.ipynb`. Kết quả: `.../outputs/tooth4_densenet121_scratch/` (`best.pt` là điểm xuất phát của lượt C).
+
+- Overfit test 32 crop thật: loss 1,5258 → 0,00008, acc 100%.
+- 33 giây/epoch. Early stopping dừng ở epoch 42 (best ở epoch 32), tổng khoảng 23 phút.
+- Best ở epoch 32: **val Macro-F1 0,9479**, val acc 0,9553. Val F1 vượt 0,9 từ epoch 12.
+- Chấm `best.pt` một lần trên test của `tooth4` (2.087 crop): **Macro-F1 0,9368**, acc 0,9463. Gần với val, nên mô hình học được bài T3 thật.
+- Ở best epoch, train Macro-F1 0,974 so với val 0,948, chênh khoảng 0,03 (lượt A chênh 0,18). Data nhiều gấp khoảng 2,4 lần và bài dễ hơn.
+- Val loss thấp nhất 0,203 ở epoch 19 rồi tăng lên khoảng 0,27, trong khi val F1 vẫn tăng tới epoch 32: cùng hiện tượng tự tin quá mức như lượt A.
+
+Confusion matrix trên test của `tooth4` (hàng = thật, cột = dự đoán):
+
+| Thật \ Dự đoán | Incisor | Canine | Premolar | Molar | F1 |
+|---|---|---|---|---|---|
+| Incisor (571) | **559** | 9 | 3 | 0 | 0,972 |
+| Canine (283) | 15 | **242** | 24 | 2 | 0,885 |
+| Premolar (546) | 5 | 13 | **505** | 23 | 0,922 |
+| Molar (687) | 0 | 0 | 18 | **669** | 0,969 |
+
+- Chỉ nhầm giữa hai nhóm đứng cạnh nhau trên cung hàm (cửa ↔ nanh ↔ tiền hàm ↔ hàm). Cửa ↔ hàm: 0 crop. Răng cạnh nhau giống nhau, và khung đè nhau nên crop dính răng bên cạnh.
+- Canine yếu nhất (F1 0,885): nằm giữa cửa và tiền hàm, lại ít mẫu nhất (13,8%).
+- B chỉ cho thấy backbone học được hình dạng răng (chân, thân, kích thước). Có giúp nhận ra bệnh (vùng tối của sâu răng, quanh chóp) hay không thì phải xem lượt C.
 
 ## Phải hiểu
 

@@ -12,7 +12,7 @@
 | `models/densenet.py` (DenseNet-121, tên layer giống torchvision) | Xong |
 | Data T3 `tooth4/` (`prepare_data.py --task tooth`, PR cho TV1) | `tooth4.zip` đã lên Drive. Còn PR cho TV1 |
 | Chạy thử T3 | Xong (chính là lượt B) |
-| 4 lượt train: từ đầu / pretrain T3 / fine-tune từ T3 / fine-tune từ ImageNet | A (từ đầu) xong: val Macro-F1 0,6548. D (ImageNet) xong: 0,7196. B (pretrain T3) xong: val Macro-F1 `tooth4` 0,9479. Còn C |
+| 4 lượt train: từ đầu / pretrain T3 / fine-tune từ T3 / fine-tune từ ImageNet | A (từ đầu) xong: val Macro-F1 0,6548. D (ImageNet) xong: 0,7196. B (pretrain T3) xong: val Macro-F1 `tooth4` 0,9479. C (fine-tune từ T3, LR `1e-4`) xong: 0,6367. Còn C với LR `1e-3` |
 | Mục báo cáo Transfer learning + Nhận xét, kết luận + slide | Chưa làm |
 
 Không cần vẽ khung tay (C3): răng Normal đã lấy từ khung tập (b) trùng ảnh với tập (c) (TV1 làm trong `cls5`).
@@ -170,6 +170,54 @@ Confusion matrix trên test của `tooth4` (hàng = thật, cột = dự đoán)
 - Chỉ nhầm giữa hai nhóm đứng cạnh nhau trên cung hàm (cửa ↔ nanh ↔ tiền hàm ↔ hàm). Cửa ↔ hàm: 0 crop. Răng cạnh nhau giống nhau, và khung đè nhau nên crop dính răng bên cạnh.
 - Canine yếu nhất (F1 0,885): nằm giữa cửa và tiền hàm, lại ít mẫu nhất (13,8%).
 - B chỉ cho thấy backbone học được hình dạng răng (chân, thân, kích thước). Có giúp nhận ra bệnh (vùng tối của sâu răng, quanh chóp) hay không thì phải xem lượt C.
+
+### Lượt C. DenseNet-121 fine-tune từ T3 (`best.pt` của lượt B) trên `cls5`
+
+Lệnh giống lượt A, chỉ khác `--init-from .../tooth4_densenet121_scratch/best.pt --lr 1e-4`. Input 1 kênh, chuẩn hóa 0,5 / 0,5 như A và B. Notebook: `MyDrive/TV4_densenet/tv4_densenet_cls5_from_tooth4.ipynb`. Kết quả: `.../outputs/cls5_densenet121_from_tooth4/`.
+
+- `--init-from` nạp 725/727 tensor. Bỏ `classifier.weight` $(4, 1024)$ và `classifier.bias` $(4,)$ vì khác shape với mô hình 5 lớp. Đã kiểm tra `conv0` và `norm5.running_mean` giống hệt B.
+- Overfit test 100 bước **FAILED**: loss 1,96 → 0,163 (ngưỡng < 0,05), dù acc đã 100%. Chạy lại 300 bước thì PASSED: 1,96 → 0,012. Không phải lỗi, chỉ học chậm. Đo trên 32 crop train `cls5` trước khi train, chế độ `train()`:
+
+  | Backbone | Norm feature | Tách lớp bệnh (phương sai giữa lớp / trong lớp) |
+  |---|---|---|
+  | Ngẫu nhiên | 12,4 | 0,385 |
+  | B (T3) | 11,8 | 0,112 |
+  | ImageNet | 24,5 | 0,163 |
+
+  Feature ImageNet lớn gấp khoảng 2 lần nên với cùng LR, logit đổi nhanh hơn. Feature B tách lớp bệnh kém nhất (chỉ 32 crop, có lớp chỉ 1–2 crop, nên chỉ là dấu hiệu).
+- 13,8 giây/epoch. Early stopping dừng ở epoch 48 (best ở epoch 38), tổng khoảng 11 phút.
+- Best ở epoch 38: **val Macro-F1 0,6367**, val acc 0,6560.
+- t-SNE feature val `cls5` của backbone B **trước khi fine-tune**: chia thành nhiều cụm rõ, nhưng mỗi cụm trộn đều Caries, Normal, Deep Caries (nhiều khả năng là các cụm nhóm răng). Chỉ Impacted gom về một vùng (răng mọc lệch phần lớn là răng hàm số 8). Backbone ngẫu nhiên: một dải trộn lẫn.
+
+| | A từ đầu | C từ T3 | D ImageNet | C − A | C − D |
+|---|---|---|---|---|---|
+| val Macro-F1 | 0,655 | 0,637 | **0,720** | −0,018 | −0,083 |
+| val acc | 0,646 | 0,656 | 0,721 | +0,010 | −0,065 |
+| Best epoch | 49 | 38 | 15 | | |
+| Epoch đầu tiên val F1 ≥ 0,6 | 34 | 27 | 2 | | |
+| F1 Caries | 0,659 | 0,683 | 0,738 | +0,024 | −0,055 |
+| F1 Deep Caries | 0,541 | 0,508 | 0,616 | −0,033 | −0,108 |
+| F1 Periapical Lesion | 0,627 | 0,515 | 0,692 | −0,112 | −0,177 |
+| F1 Impacted | 0,877 | 0,877 | 0,892 | 0,000 | −0,015 |
+| F1 Normal | 0,569 | 0,600 | 0,659 | +0,031 | −0,059 |
+
+Confusion matrix C trên val (hàng = thật, cột = dự đoán):
+
+| Thật \ Dự đoán | Caries | Deep Caries | Periapical | Impacted | Normal |
+|---|---|---|---|---|---|
+| Caries (335) | **209** | 35 | 13 | 6 | 72 |
+| Deep Caries (80) | 19 | **46** | 4 | 4 | 7 |
+| Periapical Lesion (24) | 2 | 3 | **17** | 0 | 2 |
+| Impacted (90) | 1 | 4 | 0 | **82** | 3 |
+| Normal (189) | 46 | 13 | 8 | 5 | **117** |
+
+Nhận xét:
+
+- Dự đoán "từ đầu < T3 < ImageNet" sai ở T3: thực tế **T3 ≈ từ đầu < ImageNet**. C − A = −0,018 nằm trong mức dao động của A giữa các epoch cuối (0,6465–0,6548), nên coi là ngang nhau.
+- Periapical Lesion giảm mạnh (0,627 → 0,515) dù đoán đúng 17/24 (A đúng 16/24): F1 giảm vì có thêm 13 crop Caries và 8 crop Normal bị đoán nhầm thành Periapical. Lớp chỉ có 24 crop nên F1 lớp này rất nhạy.
+- Giải thích có thể: T3 giải được bằng **hình dạng tổng thể** (chân, thân, kích thước), còn bệnh nằm ở **chi tiết cục bộ** (vùng tối nhỏ trên men, quanh chóp). Feature của B nhóm theo loại răng, không theo bệnh (t-SNE). Feature ImageNet tổng quát hơn (cạnh, vân, đốm ở nhiều cỡ) và học từ 1,2 triệu ảnh so với 13,6 nghìn crop. Khớp với Yosinski 2014: lớp càng sâu càng đặc thù cho bài pretrain.
+- Đường cong: C ổn định nhất (val không nhảy như A, val loss không vọt lên như D, thấp nhất 0,879 ở epoch 14) và overfit ít nhất (train F1 0,77, val 0,64). Nhưng C **underfit**: train F1 chỉ 0,77 (A khoảng 0,83, D 0,97), train loss đứng ở khoảng 0,43 khi LR cosine đã gần 0.
+- C khác A hai thứ cùng lúc: khởi tạo và LR (`1e-4` so với `1e-3`). Chưa thể kết luận "T3 không giúp" cho tới khi chạy C với LR `1e-3` (giống hệt A, chỉ khác khởi tạo).
 
 ## Phải hiểu
 

@@ -21,6 +21,7 @@ env/
 data/
 DENTEX_crops/
 outputs/
+output_*/
 checkpoints/
 results/
 runs/

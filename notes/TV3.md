@@ -25,7 +25,7 @@ Không cần vẽ khung tay trên CVAT nữa: răng Normal đã lấy từ khung
 
 - 6.402 ảnh xám 224×224; `split.csv` đủ cột `train.py` cần.
 - Chia theo ảnh toàn cảnh, không ảnh nào nằm ở hai tập. Đã bỏ ảnh trùng `train_332` = `test_181`.
-- Bản đầu có lỗi: khung Normal hẹp hơn khung bệnh nên ảnh Normal có nhiều viền đen hơn hẳn (67% so với khoảng 43%); chỉ nhìn viền đen đã đoán được Normal. TV1 đã sửa (Normal còn 49%, mẹo viền đen không còn tác dụng).
+- Bản đầu có lỗi: một nửa răng Normal là răng cửa và răng nanh (hẹp), còn răng bệnh chủ yếu là răng hàm (rộng), nên ảnh Normal có nhiều viền đen hơn hẳn (67% so với khoảng 43%); chỉ nhìn viền đen đã đoán được Normal. TV1 đã chọn lại Normal theo tỉ lệ loại răng của răng bệnh (Normal còn 49%, mẹo viền đen không còn tác dụng).
 - Còn lại: răng 36 của `train_696.png` (tập val) bị cắt 2 lần với 2 nhãn (Periapical Lesion và Deep Caries).
 
 | Lớp | Train | Val | Test |
@@ -41,31 +41,55 @@ Val là 15% tách từ train chính thức; test là val và test chính thức 
 
 ## Kết quả trên val (718 răng)
 
-Cùng dữ liệu, seed 42, 30 epoch, AdamW lr 1e-3, weight decay 1e-4, batch 32, class weight, GPU T4 (Kaggle).
+Cùng dữ liệu, seed 42, tối đa 50 epoch (early stopping patience 10), AdamW lr 1e-3, weight decay 1e-4, batch 32, class weight, GPU T4 (Kaggle).
 Mỗi cấu hình mới chạy 1 seed; Macro-F1 trên val dao động khoảng ±0,03 giữa các epoch liền nhau.
-Checkpoint và hình nằm trong tab Output của notebook Kaggle "TV3 MobileNetV2 ablation cls5".
+Checkpoint và hình nằm trong tab Output của notebook Kaggle "TV3 MobileNetV2 ablation cls5" (Version 2; Version 1 là bản 30 epoch).
 
-| Run | Tham số | Accuracy | Macro-F1 | Weighted-F1 | Loss val | ms/ảnh (GPU, batch 1) |
-|---|---|---|---|---|---|---|
-| `cls5_mobilenetv2` (gốc) | 2.229.701 | 0,625 | **0,612** | 0,630 | 0,94 | 4,9 |
-| `cls5_mobilenetv2_050` (width 0.5) | 693.797 | 0,589 | 0,556 | 0,604 | 0,99 | 5,2 |
-| `cls5_mobilenetv2_noaug` (không augmentation) | 2.229.701 | 0,617 | 0,542 | 0,610 | 1,75 | 5,0 |
+| Run | Tham số | Accuracy | Macro-F1 | Weighted-F1 | Loss val | Epoch tốt nhất | ms/ảnh (GPU, batch 1) |
+|---|---|---|---|---|---|---|---|
+| `cls5_mobilenetv2` (gốc) | 2.229.701 | 0,671 | **0,649** | 0,675 | 0,93 | 37 (dừng ở 47) | 5,5 |
+| `cls5_mobilenetv2_050` (width 0.5) | 693.797 | 0,652 | 0,624 | 0,654 | 1,07 | 46 (hết 50) | 5,2 |
+| `cls5_mobilenetv2_noaug` (không augmentation) | 2.229.701 | 0,610 | 0,545 | 0,604 | 2,05 | 31 (dừng ở 41) | 4,7 |
+
+So với lần chạy 30 epoch (Macro-F1 trên val):
+
+| Run | 30 epoch | 50 epoch | Thay đổi |
+|---|---|---|---|
+| Gốc | 0,612 | 0,649 | +0,038 |
+| Width 0.5 | 0,556 | 0,624 | +0,068 |
+| Không aug | 0,542 | 0,545 | +0,003 |
 
 F1 từng lớp:
 
 | Lớp (số mẫu val) | Gốc | Width 0.5 | Không aug |
 |---|---|---|---|
-| Caries (335) | 0,639 | 0,643 | 0,681 |
-| Deep Caries (80) | 0,485 | 0,426 | 0,380 |
-| Periapical Lesion (24) | 0,469 | 0,326 | 0,278 |
-| Impacted (90) | 0,894 | 0,865 | 0,874 |
-| Normal (189) | 0,572 | 0,521 | 0,499 |
+| Caries (335) | 0,702 | 0,699 | 0,668 |
+| Deep Caries (80) | 0,540 | 0,469 | 0,350 |
+| Periapical Lesion (24) | 0,500 | 0,510 | 0,333 |
+| Impacted (90) | 0,909 | 0,878 | 0,870 |
+| Normal (189) | 0,595 | 0,566 | 0,505 |
 
 Quan sát:
-- Gốc: lỗi nhiều nhất là Caries bị đoán thành Normal (85/335, 25%). Từ khoảng epoch 20, loss train vẫn giảm (0,40) nhưng loss val đi lên lại (đáy 0,86).
-- Width 0.5: ít hơn 3,2 lần tham số, Macro-F1 giảm 0,056; giảm nhiều nhất ở lớp hiếm (Periapical). Trên GPU tốc độ gần như không đổi.
-- Không augmentation: train đạt gần 100% accuracy, loss val tăng lên 2,9, Macro-F1 giảm 0,07, lớp hiếm giảm mạnh (Periapical recall 0,21). Accuracy gần bằng gốc nhờ lớp đông nhất (Caries) nên phải nhìn Macro-F1.
-- Grad-CAM của bản gốc: phần lớn tập trung vào thân răng; vài ảnh còn vệt ở mép ảnh.
+- Gốc: lỗi nhiều nhất vẫn là nhầm Caries và Normal: 64/335 Caries bị đoán thành Normal (19%), 58/189 Normal bị đoán thành Caries (31%). Loss val thấp nhất ở epoch 24 (0,91) rồi tăng dần tới 1,23 trong khi loss train còn 0,22: có overfit, nhưng Macro-F1 vẫn tăng tới epoch 37.
+- Width 0.5: ít hơn 3,2 lần tham số, Macro-F1 chỉ thấp hơn 0,025, nằm trong mức dao động nên chưa kết luận được bản nào hơn. Trên GPU tốc độ gần như không đổi.
+- Không augmentation: train đạt gần 100% accuracy, loss val tăng lên 3,5, Macro-F1 thấp hơn gốc 0,10; train lâu hơn không giúp gì. Lớp hiếm giảm mạnh (Periapical recall 0,25 so với 0,67).
+- Grad-CAM của bản gốc (xem 6 ảnh trong notebook, toàn ca đoán sai vì `evaluate.py` ưu tiên chọn ca sai): nhiều vùng nóng nằm ở mép ảnh và viền đen, không nằm trên răng. Chưa xem ca đoán đúng nên chưa kết luận cho cả mô hình.
+
+### Dò lr và weight decay (trên val)
+
+Notebook Kaggle "TV3 MobileNetV2 tuning lr wd". Mỗi bản chỉ đổi một tham số so với gốc, 1 seed (42), tối đa 50 epoch.
+
+| lr | Weight decay | Accuracy | Macro-F1 | Weighted-F1 | Loss val | Epoch tốt nhất |
+|---|---|---|---|---|---|---|
+| 1e-3 | 1e-4 (gốc) | 0,671 | **0,649** | 0,675 | 0,93 | 37 |
+| 1e-3 | 1e-2 | 0,649 | 0,629 | 0,651 | 0,91 | 31 |
+| 1e-3 | 5e-2 | 0,660 | 0,647 | 0,665 | 0,96 | 42 |
+| 5e-4 | 1e-4 | 0,653 | 0,610 | 0,653 | 1,07 | 47 |
+| 2e-3 | 1e-4 | 0,625 | 0,609 | 0,628 | 0,87 | 31 |
+
+- Không bản nào hơn gốc, nên giữ lr 1e-3, weight decay 1e-4.
+- Đổi lr theo cả hai hướng đều thấp hơn khoảng 0,04. Weight decay chênh trong mức dao động (±0,03), chưa kết luận được.
+- Tăng weight decay không hết overfit: ở 5e-2 loss train vẫn xuống 0,19 còn loss val lên 1,15.
 
 ## Cần hỏi nhóm
 

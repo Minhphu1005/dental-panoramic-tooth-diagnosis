@@ -66,6 +66,14 @@ Qua phân tích lỗi trực quan bằng Grad-CAM ở lần chạy đầu tiên 
 - **Validation Macro-F1 (`718` crop):** **`64,05%`** (`0,6405`) — ngang tầm với `MobileNetV2` (`0,649`) và `DenseNet-121` train từ đầu (`0,655`) trong biên dao động `±0,03`, và vượt xa mạng nông `LeNet-5` (`0,519`).
 - **Tập Test cuối (`1.752` crop):** giữ nguyên chưa đánh giá cho tới khi cả nhóm chốt xong quy ước nhãn `kanal`, sau đó chạy `evaluate.py` **đúng một lần duy nhất** cùng các mô hình khác.
 
+**Bảng Ablation chuẩn của TV2 (cùng `train.py`, `cls5` gốc `3.932 / 718`, `seed 42`, chưa chấm test):**
+
+| Cấu hình | Số tham số | Best Epoch | Val Loss | Val Acc | **Val Macro-F1** | Nhận xét |
+|---|---:|---:|---:|---:|---:|---|
+| **`ResNet-18` chuẩn** (có `skip`, có `class_weight`) | `11.172.805` | 40 | `1.0566` | `65,46%` | **`0,6405`** | Mốc so sánh công bằng với TV1/TV3/TV4 |
+| `ResNet-18` **không `class_weight`** | `11.172.805` | 22 | `0.8805` | `67,13%` | **`0,6600`** | Chênh `+0,0195` (trong biên nhiễu `±0,03`); cho thấy trọng số nghịch đảo thô `13,6×` hơi gắt |
+| `ResNet-18` **bỏ skip connection** (`resnet18_noskip`) | `10.998.981` | 33 | `1.0021` | `55,15%` | **`0,5405`** | **Tụt `-0,1000` Macro-F1** và `train_acc` tụt từ `87% → 66%`: chứng minh trực tiếp hiện tượng *degradation* |
+
 ---
 
 ### B.2. Thí nghiệm mở rộng riêng: Ảnh hưởng của tiền xử lý & kỹ thuật huấn luyện trên `ResNet-18` (`v1 → v4.1`)

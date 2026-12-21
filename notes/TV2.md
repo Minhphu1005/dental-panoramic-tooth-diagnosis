@@ -10,6 +10,7 @@
 | `train.py` dùng chung (class weight, augmentation, AdamW, Cosine LR, early stopping theo Macro-F1, `--resume`, `--init-from`, `--overfit-test`) | Xong (`main`, qua test overfit 32 mẫu & test chống rò rỉ) |
 | `models/resnet.py` (`BasicBlock`, `ResNet18`, ảnh 1 kênh, 5 lớp, `use_skip`, `dropout`) | Xong (`tv2` → `main`, đúng `11.172.805` tham số) |
 | **Train `ResNet-18` chuẩn nhóm bằng `train.py` (`cls5` gốc, seed 42, 50 ep)** | **Xong (`Val Macro-F1 = 0,6405`, `Val Acc = 0,6546` @ ep 40; chưa chấm test)** |
+| **Ablation TV2 (cùng `train.py`, seed 42, chưa chấm test)** | **Xong (`no-class-weight`: `0,6600`; `resnet18_noskip`: `0,5405` — tụt `-0,1000`!)** |
 | Thí nghiệm mở rộng cải tiến pipeline (`resnet18_standalone_colab.ipynb` v4.1) | Xong (tách mục riêng tham khảo, không gộp bảng so sánh 4 kiến trúc) |
 | Test cuối trên 1.752 crop (chạy **đúng 1 lần** bằng `evaluate.py` của TV3) | Chờ cả nhóm chốt nhãn `kanal` rồi chạy cùng lúc với TV1 & TV3 |
 | Bản thảo chương Báo cáo (Phương pháp + Kết quả ResNet-18) | Xong (`notes/TV2_report_section.md`) |
@@ -32,6 +33,17 @@
     - `Normal (189)`: `100` đúng (`Recall 52,9%`)
 - **Đối chiếu ngang trên `Val` với 3 thành viên còn lại (cùng `train.py` & `cls5`):**
   - `LeNet-5` (TV1): `0,519` | **`ResNet-18` (TV2): `0,641`** | `MobileNetV2` (TV3): `0,649` | `DenseNet-121` từ đầu (TV4): `0,655` *(3 kiến trúc CNN hiện đại train từ đầu chênh nhau `< 0,015`, nằm trong biên dao động `±0,03` nên tương đương nhau; vượt trội rõ rệt so với `LeNet-5` nông).*
+
+### Kết quả 2 thí nghiệm Ablation của TV2 (cùng `train.py`, `cls5` gốc, `seed 42`, chưa chấm test)
+
+| Cấu hình | Tham số | Best Epoch | Val Acc | **Val Macro-F1** | Chênh so với chuẩn |
+|---|---:|---:|---:|---:|---|
+| `ResNet-18` chuẩn (có `skip`, có `class_weight`) | `11.172.805` | 40 | `65,46%` | **`0,6405`** | Mốc gốc |
+| `ResNet-18` **không `class_weight`** (`--no-class-weight`) | `11.172.805` | 22 | `67,13%` | **`0,6600`** | `+0,0195` *(trong biên `±0,03`)* |
+| `ResNet-18` **bỏ skip connection** (`resnet18_noskip`) | `10.998.981` | 33 | `55,15%` | **`0,5405`** | **`-0,1000` (tụt rõ rệt!)** |
+
+- **Nhận xét Ablation 1 (`--no-class-weight`):** trọng số nghịch đảo thô trong `train.py` chênh `13,6 lần` (`2,838` vs `0,209`) hơi gắt nên làm loss dao động mạnh hơn; tắt `class_weight` đạt `0,6600` (nhỉnh hơn `0,0195`, nằm trong biên nhiễu `±0,03` của 1 seed trên 718 mẫu val). Gợi ý nếu dùng `class_weight` nên làm mượt thay vì lấy nghịch đảo thô.
+- **Nhận xét Ablation 2 (`resnet18_noskip`):** bỏ skip connection làm tụt thẳng **`-0,1000` Val Macro-F1** (vượt xa biên `±0,03`) và ngay cả trên tập train `train_acc` cũng chỉ lên được `66%` (so với `85–87%` khi có skip) — chứng minh thực nghiệm rất rõ hiện tượng **degradation** của mạng CNN sâu khi thiếu kết nối phần dư.
 
 ### Thí nghiệm mở rộng riêng (tối ưu pipeline `v4.1` — mục tham khảo, không gộp bảng chính)
 - Khi thử nghiệm thêm bộ lọc nhiễu hình học + `Seam-Free CLAHE` + `FocalCE` + `WeightedRandomSampler` + `Dropout(0.35)` + `Mixup` + `ModelEMA + refresh_ema_bn` (`85` epoch, `resnet18_standalone_colab.ipynb`): `Val Macro-F1` đạt `0,6724` (đồ thị mượt, hết răng cưa). Ghi rõ: bản mở rộng này đã chạy thử nghiệm trên test qua nhiều vòng (`v1 → v4.1`) nên chỉ dùng làm phân tích kỹ thuật huấn luyện, không đặt chung bảng so sánh kiến trúc.

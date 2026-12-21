@@ -7,16 +7,15 @@
 | Việc | Trạng thái |
 |---|---|
 | `models/mobilenet.py` (MobileNetV2, ảnh 1 kênh, `width_mult`) | Xong |
-| `tests/test_mobilenet.py` (khớp từng lớp với torchvision) | Xong, 6/6 test qua |
 | `evaluate.py` (metrics, confusion matrix, tham số, tốc độ, Grad-CAM) | Xong, qua `--self-test` |
 | `compare_results.py` (bảng so sánh và biểu đồ) | Xong |
-| Notebook Kaggle `kaggle_tv3_mobilenetv2.ipynb` | Xong |
+| Notebook Kaggle `kaggle_tv3_mobilenetv2.ipynb`, `kaggle_tv3_compare_all_val.ipynb` | Xong |
 | Drive chung `HK7-ML-CK/` | Đã tạo; **chưa chia quyền sửa cho nhóm** |
 | Kiểm tra dữ liệu `cls5` | Xong (xem mục Dữ liệu) |
 | Train MobileNetV2 và 2 ablation (width 0.5, không augmentation) | Xong (xem mục Kết quả) |
-| Grad-CAM cho cả 4 mô hình | Chờ `best.pt` của TV1, TV2, TV4 |
+| Grad-CAM cho cả 4 mô hình | Xong trên val (xem mục So sánh chung) |
 | Test cuối, chạy **một lần** (`--split test --final-test`) | Chờ cả nhóm chốt mô hình |
-| Bảng so sánh chung 4 mô hình | Chờ kết quả cả nhóm |
+| Bảng so sánh chung 4 mô hình | Xong trên val (xem mục So sánh chung) |
 | Chương "Thực nghiệm và kết quả" | Chưa làm |
 
 Không cần vẽ khung tay trên CVAT nữa: răng Normal đã lấy từ khung tập (b) trùng ảnh với tập (c) (TV1 làm trong `cls5`).
@@ -26,7 +25,7 @@ Không cần vẽ khung tay trên CVAT nữa: răng Normal đã lấy từ khung
 - 6.402 ảnh xám 224×224; `split.csv` đủ cột `train.py` cần.
 - Chia theo ảnh toàn cảnh, không ảnh nào nằm ở hai tập. Đã bỏ ảnh trùng `train_332` = `test_181`.
 - Bản đầu có lỗi: một nửa răng Normal là răng cửa và răng nanh (hẹp), còn răng bệnh chủ yếu là răng hàm (rộng), nên ảnh Normal có nhiều viền đen hơn hẳn (67% so với khoảng 43%); chỉ nhìn viền đen đã đoán được Normal. TV1 đã chọn lại Normal theo tỉ lệ loại răng của răng bệnh (Normal còn 49%, mẹo viền đen không còn tác dụng).
-- Còn lại: răng 36 của `train_696.png` (tập val) bị cắt 2 lần với 2 nhãn (Periapical Lesion và Deep Caries).
+- Còn lại: răng 36 của `train_696.png` (tập val) bị cắt 2 lần với 2 nhãn (Periapical Lesion và Deep Caries), khung này nằm trong khung kia. IoU 0,31 nên quy tắc gộp của TV1 (IoU > 0,5) không bắt được. Có 6 cặp khác trùng số răng trong cùng ảnh nhưng khung nằm ở vị trí khác, nhiều khả năng là hai răng khác nhau bị DENTEX ghi sai số.
 
 | Lớp | Train | Val | Test |
 |---|---|---|---|
@@ -70,10 +69,10 @@ F1 từng lớp:
 | Normal (189) | 0,595 | 0,566 | 0,505 |
 
 Quan sát:
-- Gốc: lỗi nhiều nhất vẫn là nhầm Caries và Normal: 64/335 Caries bị đoán thành Normal (19%), 58/189 Normal bị đoán thành Caries (31%). Loss val thấp nhất ở epoch 24 (0,91) rồi tăng dần tới 1,23 trong khi loss train còn 0,22: có overfit, nhưng Macro-F1 vẫn tăng tới epoch 37.
+- Gốc: lỗi nhiều nhất vẫn là nhầm Caries và Normal: 64/335 Caries bị đoán thành Normal (19%), 58/189 Normal bị đoán thành Caries (31%). Loss val có trọng số trong `history.csv` thấp nhất ở epoch 24 (0,91) rồi tăng dần tới 1,23 trong khi loss train còn 0,22: có overfit, nhưng Macro-F1 vẫn tăng tới epoch 37.
 - Width 0.5: ít hơn 3,2 lần tham số, Macro-F1 chỉ thấp hơn 0,025, nằm trong mức dao động nên chưa kết luận được bản nào hơn. Trên GPU tốc độ gần như không đổi.
 - Không augmentation: train đạt gần 100% accuracy, loss val tăng lên 3,5, Macro-F1 thấp hơn gốc 0,10; train lâu hơn không giúp gì. Lớp hiếm giảm mạnh (Periapical recall 0,25 so với 0,67).
-- Grad-CAM của bản gốc (xem 6 ảnh trong notebook, toàn ca đoán sai vì `evaluate.py` ưu tiên chọn ca sai): nhiều vùng nóng nằm ở mép ảnh và viền đen, không nằm trên răng. Chưa xem ca đoán đúng nên chưa kết luận cho cả mô hình.
+- Grad-CAM: 6 ảnh đầu trong notebook ablation toàn ca đoán sai (`evaluate.py` ưu tiên chọn ca sai) nên trông như mô hình nhìn vào viền đen. Kết quả đo trên cả 718 ảnh val ở mục So sánh chung. Hình trong notebook ablation dùng lớp cũ `features.18.0`; hình đúng lớp `features.18` của cả 3 bản nằm ở notebook Kaggle "TV3 MobileNetV2 gradcam val" (chấm lại từ `best.pt`, điểm không đổi).
 
 ### Dò lr và weight decay (trên val)
 
@@ -91,11 +90,73 @@ Notebook Kaggle "TV3 MobileNetV2 tuning lr wd". Mỗi bản chỉ đổi một t
 - Đổi lr theo cả hai hướng đều thấp hơn khoảng 0,04. Weight decay chênh trong mức dao động (±0,03), chưa kết luận được.
 - Tăng weight decay không hết overfit: ở 5e-2 loss train vẫn xuống 0,19 còn loss val lên 1,15.
 
+## So sánh chung cả nhóm (val, 718 răng)
+
+Notebook Kaggle "TV3 compare all models val" (`kaggle_tv3_compare_all_val.ipynb`, Version 1, chạy 215 giây).
+Chấm lại mọi `best.pt` trên Drive `HK7-ML-CK/Models` bằng cùng `evaluate.py`, cùng dữ liệu, cùng GPU T4. Code mô hình lấy từ nhánh của từng người (`tv1`, `main`, `tv4`).
+Số chấm lại trùng ma trận nhầm lẫn lúc train ở 5/6 mô hình; ResNet-18 đúng nhiều hơn 1 ảnh (Macro-F1 0,6412 so với 0,6405), có thể do lúc train chấm bằng AMP còn `evaluate.py` dùng float32. Chưa đụng tập test.
+Kiểm tra lại bằng notebook Kaggle "TV3 audit evaluate val": khoảng tin cậy, đo tốc độ 5 vòng, thử che viền đen.
+
+| Run | Người | Tham số | Accuracy | Macro-F1 | Weighted-F1 | Loss val | ms/ảnh (GPU) | ms/ảnh (CPU 2 luồng) |
+|---|---|---|---|---|---|---|---|---|
+| DenseNet-121, pretrain ImageNet | TV4 | 6.958.981 | 0,721 | **0,720** | 0,722 | 0,99 | 15,2 | 77 |
+| DenseNet-121, pretrain tooth4 | TV4 | 6.952.709 | 0,673 | 0,660 | 0,672 | 1,13 | 15,2 | 78 |
+| DenseNet-121, từ đầu | TV4 | 6.952.709 | 0,646 | 0,655 | 0,649 | 0,87 | 15,2 | 76 |
+| MobileNetV2, từ đầu | TV3 | 2.229.701 | 0,671 | 0,649 | 0,675 | 0,93 | 5,1 | 21 |
+| ResNet-18, từ đầu | TV2 | 11.172.805 | 0,656 | 0,641 | 0,656 | 0,95 | 3,2 | 28 |
+| LeNet-5 | TV1 | 61.281 | 0,558 | 0,528 | 0,564 | 1,03 | 0,35 | 2,4 |
+
+Tốc độ: batch 1, trung vị của 5 vòng đo. Loss ở bảng này là cross-entropy không trọng số; loss trong `history.csv` có nhân class weight nên hai số không so trực tiếp được.
+
+Khoảng tin cậy 95% của Macro-F1 (bootstrap 2.000 lần theo 102 ảnh toàn cảnh): LeNet 0,485–0,572; ResNet-18 0,590–0,688; MobileNetV2 0,602–0,692; DenseNet từ đầu 0,597–0,702; DenseNet tooth4 0,619–0,699; DenseNet ImageNet 0,675–0,760.
+
+F1 từng lớp:
+
+| Lớp (số mẫu val) | LeNet | ResNet-18 | MobileNetV2 | DenseNet từ đầu | DenseNet tooth4 | DenseNet ImageNet |
+|---|---|---|---|---|---|---|
+| Caries (335) | 0,557 | 0,694 | 0,702 | 0,659 | 0,714 | **0,738** |
+| Deep Caries (80) | 0,433 | 0,506 | 0,540 | 0,541 | 0,506 | **0,616** |
+| Periapical Lesion (24) | 0,282 | 0,563 | 0,500 | 0,627 | 0,625 | **0,692** |
+| Impacted (90) | 0,831 | 0,894 | **0,909** | 0,877 | 0,889 | 0,892 |
+| Normal (189) | 0,540 | 0,549 | 0,595 | 0,569 | 0,569 | **0,659** |
+
+Grad-CAM và viền đen (718 ảnh val; viền đen chiếm trung bình 39,3% diện tích ảnh). Tỉ lệ dưới 1: vùng nóng rơi vào viền ít hơn mức chia đều theo diện tích. Hai cột cuối: tô viền đen thành xám rồi cho mô hình đoán lại.
+
+| Run | Vùng nóng ở viền | Tỉ lệ | Macro-F1 khi viền xám | Dự đoán bị đổi |
+|---|---|---|---|---|
+| LeNet (582 ảnh; 136 ảnh có Grad-CAM trống) | 35,1% | 0,97 | 0,371 | 49% |
+| ResNet-18 | 27,7% | 0,71 | 0,510 | 31% |
+| MobileNetV2 | 30,5% | 0,78 | 0,581 | 20% |
+| DenseNet từ đầu | 24,6% | 0,63 | 0,548 | 32% |
+| DenseNet tooth4 | 21,7% | 0,55 | 0,418 | 43% |
+| DenseNet ImageNet | 17,1% | 0,44 | 0,702 | 9% |
+
+Accuracy theo nhóm răng:
+
+| Run | Cửa (34) | Nanh (22) | Tiền hàm (138) | Hàm (524) |
+|---|---|---|---|---|
+| LeNet | 0,324 | 0,591 | 0,449 | 0,601 |
+| ResNet-18 | 0,647 | 0,727 | 0,543 | 0,683 |
+| MobileNetV2 | 0,588 | 0,682 | 0,580 | 0,700 |
+| DenseNet từ đầu | 0,588 | 0,591 | 0,551 | 0,677 |
+| DenseNet tooth4 | 0,618 | 0,591 | 0,674 | 0,679 |
+| DenseNet ImageNet | 0,647 | 0,727 | 0,739 | 0,721 |
+
+Quan sát:
+- DenseNet pretrain ImageNet tốt nhất: hơn từng mô hình còn lại 0,06–0,19 Macro-F1, khoảng tin cậy của mọi hiệu số đều trên 0. Tốt nhất ở 4/5 lớp, đạt đỉnh sớm (epoch 15).
+- ResNet-18, MobileNetV2, DenseNet từ đầu và DenseNet pretrain tooth4 (0,641–0,661) **không phân biệt được**: khoảng tin cậy của mọi hiệu số đều chứa 0. Cả bốn đều hơn LeNet rõ.
+- MobileNetV2 đạt mức tương đương ResNet-18 với ít hơn 5 lần tham số, tương đương DenseNet không pretrain ImageNet với ít hơn 3 lần.
+- Tốc độ không theo số tham số. Trên GPU, ResNet-18 nhanh hơn MobileNetV2 (3,2 so với 5,1 ms); trên CPU thì MobileNetV2 nhanh hơn (21 so với 28 ms).
+- Viền đen: chưa kết luận được là mô hình có dùng mẹo viền đen hay không. Vùng nóng nghiêng về phía răng (trừ LeNet, gần như chia đều), nhưng tô xám viền làm Macro-F1 của MobileNetV2 giảm 0,07. Ảnh viền xám khác ảnh lúc train nên điểm giảm chưa chứng minh là học mẹo. Khi xóa răng, chỉ giữ hình dạng viền, Macro-F1 của MobileNetV2 còn 0,14, gần bằng luôn đoán Caries (0,13).
+- Lỗi chung lớn nhất là nhầm Caries và Normal. Periapical Lesion chỉ có 24 mẫu nên F1 lớp này dao động mạnh (0,28–0,69).
+- Theo nhóm răng: LeNet yếu ở răng cửa (0,32). Nhóm cửa (34 răng) và nanh (22 răng) ít mẫu nên không so sánh chắc được.
+- Giới hạn: mỗi mô hình mới chạy 1 seed; epoch tốt nhất được chọn trên chính tập val nên điểm val hơi lạc quan. Khoảng tin cậy chưa tính dao động do seed.
+
 ## Cần hỏi nhóm
 
-- TV1: răng 36 của `train_696.png` giữ nhãn nào?
-- TV1: nhãn "kanal" ở tập test đã quy thành Deep Caries chưa?
-- TV1: có làm bộ `tooth4` để pretrain (bước T3) không?
+- TV1: răng 36 của `train_696.png` giữ nhãn nào? Theo quy tắc ưu tiên của TV1 thì là Periapical Lesion.
+- Cả nhóm: có đồng ý quy ước của TV1 "kanal" → Deep Caries không? (137/167 răng Deep Caries của test, chỉ ảnh hưởng test.)
+- TV1, TV2, TV4: chốt mô hình đưa vào bảng cuối.
 - Cả nhóm: email để chia quyền sửa thư mục Drive.
 
 ## Cách chạy

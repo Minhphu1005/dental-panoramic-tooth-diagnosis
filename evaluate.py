@@ -143,8 +143,25 @@ def measure_latency_ms(model: nn.Module, sample: torch.Tensor, device: torch.dev
 
 # ----------------------------------------------------------------------------- Grad-CAM
 
+# Last feature maps before global pooling, i.e. what the classifier actually sees.
+# The last Conv2d is not enough: in DenseNet it outputs only 32 of the 1024 channels.
+CAM_LAYERS = {
+    "mobilenet": "features.18",
+    "resnet": "layer4",
+    "densenet": "features.norm5",
+}
+
+
+def default_cam_layer(model: nn.Module, model_name: str) -> str:
+    """Default Grad-CAM target layer; falls back to the last Conv2d for other models (LeNet)."""
+    for prefix, layer in CAM_LAYERS.items():
+        if model_name.startswith(prefix):
+            return layer
+    return find_last_conv(model)
+
+
 def find_last_conv(model: nn.Module) -> str:
-    """Name of the last nn.Conv2d module (default Grad-CAM target layer)."""
+    """Name of the last nn.Conv2d module."""
     name = None
     for n, mod in model.named_modules():
         if isinstance(mod, nn.Conv2d):
@@ -309,7 +326,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--batch-size", type=int, default=64)
     p.add_argument("--num-workers", type=int, default=2)
     p.add_argument("--gradcam", type=int, default=0, help="Save Grad-CAM for N samples (wrong ones first).")
-    p.add_argument("--cam-layer", type=str, default=None, help="Grad-CAM layer name (default: last Conv2d).")
+    p.add_argument("--cam-layer", type=str, default=None, help="Grad-CAM layer name (default: last feature maps before pooling).")
     p.add_argument("--latency-runs", type=int, default=50)
     p.add_argument("--synthetic", action="store_true", help="Evaluate on synthetic data (pipeline check only).")
     p.add_argument("--seed", type=int, default=42)
@@ -385,7 +402,7 @@ def main(argv: list[str] | None = None) -> int:
                        f"{run_name} ({split_label}) Macro-F1={metrics['macro_f1']:.3f}")
 
     if args.gradcam > 0:
-        layer = args.cam_layer or find_last_conv(model)
+        layer = args.cam_layer or default_cam_layer(model, ckpt["model_name"])
         n = save_gradcams(model, dataset, ids, y_true, probs, class_names, layer,
                           args.gradcam, out_dir / "gradcam", device)
         print(f"[gradcam] {n} image(s) from layer '{layer}' -> {out_dir / 'gradcam'}")

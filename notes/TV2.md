@@ -9,24 +9,32 @@
 | Dựng khung repo dùng chung (`.gitignore`, `README.md`, `requirements.txt`, `models/__init__.py`, `colab_run.ipynb`) | Xong (`main`) |
 | `train.py` dùng chung (class weight, augmentation, AdamW, Cosine LR, early stopping theo Macro-F1, `--resume`, `--init-from`, `--overfit-test`) | Xong (`main`, qua test overfit 32 mẫu & test chống rò rỉ) |
 | `models/resnet.py` (`BasicBlock`, `ResNet18`, ảnh 1 kênh, 5 lớp, `use_skip`, `dropout`) | Xong (`tv2` → `main`, đúng `11.172.805` tham số) |
-| `resnet18_standalone_colab.ipynb` (pipeline train & đánh giá độc lập v4.1) | Xong (`tv2` → `main`) |
-| Huấn luyện, cải thiện ổn định (`v1 → v4.1`) & đánh giá cuối trên `cls5` | Xong (`output_v4.1`: Test TTA **71,35% Acc / 68,36% Macro-F1**) |
-| Ablation tắt skip connection (`use_skip=False`) | Tùy chọn chạy thêm (~5 phút trên Colab bằng đổi 1 cờ trong Cell 7) |
+| **Train `ResNet-18` chuẩn nhóm bằng `train.py` (`cls5` gốc, seed 42, 50 ep)** | **Xong (`Val Macro-F1 = 0,6405`, `Val Acc = 0,6546` @ ep 40; chưa chấm test)** |
+| Thí nghiệm mở rộng cải tiến pipeline (`resnet18_standalone_colab.ipynb` v4.1) | Xong (tách mục riêng tham khảo, không gộp bảng so sánh 4 kiến trúc) |
+| Test cuối trên 1.752 crop (chạy **đúng 1 lần** bằng `evaluate.py` của TV3) | Chờ cả nhóm chốt nhãn `kanal` rồi chạy cùng lúc với TV1 & TV3 |
 | Bản thảo chương Báo cáo (Phương pháp + Kết quả ResNet-18) | Xong (`notes/TV2_report_section.md`) |
 
 ---
 
-## 2. Tóm tắt kết quả `ResNet-18` (bản chốt `v4.1`)
+## 2. Kết quả chính thức `ResNet-18` chuẩn nhóm (`train.py` — dùng cho bảng so sánh 4 mô hình)
 
-- **Kiến trúc:** `ResNet-18` tự cài đặt từ đầu (khởi tạo Kaiming He, không pretrained), input `1×224×224`, 5 lớp, `11.172.805` tham số (`Dropout=0.35` trước `fc`, không đổi số tham số).
-- **Dữ liệu `cls5` (sau làm sạch 46 khung Normal chồng lấn `>45%` và 4 khung bệnh mâu thuẫn FDI):** `3.901` train / `713` val / `1.738` test (`0` ảnh panoramic trùng giữa các tập).
-- **Điểm dừng:** `Best Epoch = 61` (chọn theo `Val Smooth-3 Macro-F1` của mô hình `EMA` đã chạy `refresh_ema_bn` trên tập train sạch).
-- **Kết quả chính:**
-  - **Validation (1-view):** Accuracy `68,16%` | **Macro-F1 `67,24%`** (`Smooth-3 = 67,66%`)
-  - **Test tổng 294 ảnh (1-view):** Accuracy `70,71%` | **Macro-F1 `67,32%`**
-  - **Test tổng 294 ảnh (4-view TTA):** Accuracy **`71,35%`** | **Macro-F1 `68,36%`**
-  - **Test nhãn chuẩn COCO 50 ảnh (4-view TTA):** Accuracy **`71,14%`** | **Macro-F1 `68,02%`**
-  - **Tốc độ suy luận (GPU Colab):** `3,64 ms/ảnh` (`batch=1`) | `0,140 ms/ảnh` (`batch=32`, ~`7.153 ảnh/giây`).
+- **Cấu hình đồng bộ 100% với TV1, TV3, TV4:** `python train.py --model resnet18 --task cls5 --epochs 50 --batch-size 32 --lr 1e-3 --weight-decay 1e-4 --patience 10 --amp --seed 42` trên đúng bộ `cls5.zip` nguyên bản (`3.932` train / `718` val, ảnh `1×224×224`, CE + class weight, augmentation chuẩn).
+- **Kiến trúc:** `ResNet-18` tự cài đặt từ đầu trong `models/resnet.py`, `11.172.805` tham số (`dropout=0.0`).
+- **Kết quả trên tập `Val` (`718` crop, chưa đụng tập `Test`):**
+  - **Best Epoch:** `40` (dừng sớm ở epoch `50` sau `10` epoch không tăng `Val Macro-F1`).
+  - **Val Accuracy:** **`65,46%`** (`0,6546`)
+  - **Val Macro-F1:** **`64,05%`** (`0,6405`)
+  - **Val Confusion Matrix (`[Caries, Deep Caries, Periapical Lesion, Impacted, Normal]`):**
+    - `Caries (335)`: `226` đúng (`Recall 67,5%`)
+    - `Deep Caries (80)`: `42` đúng (`Recall 52,5%`)
+    - `Periapical Lesion (24)`: `18` đúng (`Recall 75,0%`)
+    - `Impacted (90)`: `84` đúng (`Recall 93,3%`)
+    - `Normal (189)`: `100` đúng (`Recall 52,9%`)
+- **Đối chiếu ngang trên `Val` với 3 thành viên còn lại (cùng `train.py` & `cls5`):**
+  - `LeNet-5` (TV1): `0,519` | **`ResNet-18` (TV2): `0,641`** | `MobileNetV2` (TV3): `0,649` | `DenseNet-121` từ đầu (TV4): `0,655` *(3 kiến trúc CNN hiện đại train từ đầu chênh nhau `< 0,015`, nằm trong biên dao động `±0,03` nên tương đương nhau; vượt trội rõ rệt so với `LeNet-5` nông).*
+
+### Thí nghiệm mở rộng riêng (tối ưu pipeline `v4.1` — mục tham khảo, không gộp bảng chính)
+- Khi thử nghiệm thêm bộ lọc nhiễu hình học + `Seam-Free CLAHE` + `FocalCE` + `WeightedRandomSampler` + `Dropout(0.35)` + `Mixup` + `ModelEMA + refresh_ema_bn` (`85` epoch, `resnet18_standalone_colab.ipynb`): `Val Macro-F1` đạt `0,6724` (đồ thị mượt, hết răng cưa). Ghi rõ: bản mở rộng này đã chạy thử nghiệm trên test qua nhiều vòng (`v1 → v4.1`) nên chỉ dùng làm phân tích kỹ thuật huấn luyện, không đặt chung bảng so sánh kiến trúc.
 
 ---
 

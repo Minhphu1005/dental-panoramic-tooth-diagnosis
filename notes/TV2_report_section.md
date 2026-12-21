@@ -57,7 +57,20 @@ Qua phân tích lỗi trực quan bằng Grad-CAM ở lần chạy đầu tiên 
 
 ## Phần B. Kết quả thực nghiệm & Phân tích mô hình ResNet-18
 
-### B.1. Quá trình cải thiện qua các phiên bản (Ablation tiền xử lý & huấn luyện trên cùng `ResNet-18` gốc)
+### B.1. Kết quả chính thức `ResNet-18` theo cấu hình chuẩn của nhóm (`train.py` — dùng cho bảng so sánh 4 kiến trúc)
+
+Để đảm bảo so sánh kiến trúc công bằng tuyệt đối với `LeNet-5` (TV1), `MobileNetV2` (TV3) và `DenseNet-121` (TV4), mô hình `ResNet-18` (`models/resnet.py`, `11.172.805` tham số, không `Dropout`) được huấn luyện bằng đúng script dùng chung `train.py` trên tập `cls5` nguyên bản (`3.932` train / `718` val, ảnh `1×224×224`, tối đa `50` epoch, early stopping `patience=10`, `batch_size=32`, `AdamW lr=1e-3`, `weight_decay=1e-4`, `CrossEntropyLoss` có `class_weight`, `seed=42`):
+
+- **Best Epoch:** `40` (dừng sớm tại epoch `50`).
+- **Validation Accuracy (`718` crop):** **`65,46%`** (`0,6546`).
+- **Validation Macro-F1 (`718` crop):** **`64,05%`** (`0,6405`) — ngang tầm với `MobileNetV2` (`0,649`) và `DenseNet-121` train từ đầu (`0,655`) trong biên dao động `±0,03`, và vượt xa mạng nông `LeNet-5` (`0,519`).
+- **Tập Test cuối (`1.752` crop):** giữ nguyên chưa đánh giá cho tới khi cả nhóm chốt xong quy ước nhãn `kanal`, sau đó chạy `evaluate.py` **đúng một lần duy nhất** cùng các mô hình khác.
+
+---
+
+### B.2. Thí nghiệm mở rộng riêng: Ảnh hưởng của tiền xử lý & kỹ thuật huấn luyện trên `ResNet-18` (`v1 → v4.1`)
+
+> **Lưu ý khoa học:** Mục này tách riêng khỏi bảng so sánh 4 kiến trúc vì thay đổi pipeline (lọc khung chồng lấn, `Seam-Free CLAHE`, `FocalCE + Sampler`, `Dropout`, `Mixup`, `ModelEMA + refresh_ema_bn`, `85` epoch). Ngoài ra, trong quá trình thử nghiệm nhiều phiên bản `v1 → v4.1`, tập test đã được chạy nhiều lần nên các con số Test bên dưới chỉ mang tính tham khảo minh họa hiệu quả kỹ thuật huấn luyện, không dùng để xếp hạng kiến trúc.
 
 | Phiên bản | Thay đổi kỹ thuật chính | Best Epoch | Val Loss | Val Macro-F1 (1-view) | Test Acc | **Test Macro-F1 (1-view / TTA)** | Test COCO 50 ảnh (`Macro-F1`) |
 |---|---|---:|---:|---:|---:|---:|---:|

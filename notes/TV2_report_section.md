@@ -51,11 +51,13 @@ Nhờ nhánh tắt, đạo hàm khi lan truyền ngược luôn có số hạng 
 
 Tất cả các lượt chạy dưới đây dùng đúng `train.py`, cùng tập `cls5` nguyên bản (`3.932` train / `718` val), cùng `seed = 42`, **chưa đánh giá trên tập `test`**:
 
-| Cấu hình | Số tham số | Best Epoch | Val Loss | Val Acc | **Val Macro-F1** | So với chuẩn |
-|---|---:|---:|---:|---:|---:|---|
-| **`ResNet-18` chuẩn** (có `skip`, có `class_weight`) | `11.172.805` | 40 | `1.0566` | `65,46%` | **`0,6405`** | Mốc gốc |
-| **Ablation 1:** Không `class_weight` (`--no-class-weight`) | `11.172.805` | 22 | `0.8805` | `67,13%` | **`0,6600`** | `+0,0195` *(trong biên nhiễu `±0,03`)* |
-| **Ablation 2:** Bỏ skip connection (`resnet18_noskip`) | `10.998.981` | 33 | `1.0021` | `55,15%` | **`0,5405`** | **`-0,1000` (tụt rõ rệt!)** |
+| Cấu hình | Số tham số | Best Epoch | Val Acc | **Val Macro-F1** | So với chuẩn |
+|---|---:|---:|---:|---:|---|
+| **`ResNet-18` chuẩn** (có `skip`, có `class_weight`) | `11.172.805` | 40 | `65,46%` | **`0,6405`** | Mốc gốc |
+| **Ablation 1:** Không `class_weight` (`--no-class-weight`) | `11.172.805` | 22 | `67,13%` | **`0,6600`** | `+0,0195` *(trong biên nhiễu `±0,03`, chưa kết luận được)* |
+| **Ablation 2:** Bỏ skip connection (`resnet18_noskip`) | `10.998.981` | 33 | `55,15%` | **`0,5405`** | **`-0,1000` (lớn hơn nhiễu nhiều lần)** |
+
+*(Không báo cáo cột `Val Loss` vì bản có và không có `class_weight` dùng hai công thức loss khác nhau nên không so sánh được; chỉ so Accuracy và Macro-F1.)*
 
 ### B.2. Phân tích kết quả
 
@@ -63,9 +65,9 @@ Tất cả các lượt chạy dưới đây dùng đúng `train.py`, cùng tậ
    - `ResNet-18` chuẩn (`0,6405`) vượt xa mạng nông `LeNet-5` (`0,519`) và đạt mức tương đương với `MobileNetV2` (`0,649`) và `DenseNet-121` train từ đầu (`0,655`) — độ chênh `< 0,015` nằm hoàn toàn trong biên dao động `±0,03` của tập validation.
    - Trên từng lớp của `ResNet-18` chuẩn (`Val`), lớp có đặc trưng hình thái rõ như `Impacted` đạt Recall `93,3%` (`84/90`), lớp hiếm `Periapical Lesion` đạt Recall `75,0%` (`18/24`), trong khi các ca nhầm lẫn chủ yếu rơi vào ranh giới mờ `Caries ↔ Normal` và `Caries ↔ Deep Caries` (`Deep Caries` Recall `52,5%`, `Normal` Recall `52,9%`).
 2. **Ý nghĩa Ablation 2 — Bỏ skip connection (`resnet18_noskip`):**
-   - Tắt nhánh tắt làm `Val Macro-F1` tụt thẳng **`-0,1000`** (`0,6405 → 0,5405`, vượt xa biên nhiễu `±0,03`) và kéo `train_acc` xuống chỉ còn `~66%` (so với `~87%` khi có skip connection). Kết quả xác nhận trực tiếp hiện tượng **degradation** của mạng 18 tầng khi không có kết nối phần dư.
+   - Tắt nhánh tắt làm `Val Macro-F1` tụt thẳng **`-0,1000`** (`0,6405 → 0,5405`, vượt xa biên nhiễu `±0,03`) và mô hình cũng học chậm hơn ngay trên tập train: cùng ở epoch 33, `train_acc` là `76,6%` (có skip) so với `59,6%` (không skip). Kết quả phù hợp với hiện tượng **degradation** của mạng 18 tầng khi không có kết nối phần dư (một lần chạy, một seed).
 3. **Ý nghĩa Ablation 1 — Bỏ `class_weight` (`--no-class-weight`):**
-   - Khi tắt trọng số lớp, mô hình hội tụ nhanh hơn (`Best Epoch 22`, `Val Loss = 0.8805` thấp hơn `1.0566`) và đạt `Val Macro-F1 = 0,6600` (nhỉnh hơn `+0,0195`, nằm trong biên dao động `±0,03` nên chưa khẳng định vượt trội). Tuy nhiên điều này cho thấy trọng số nghịch đảo thô `13,6×` (`2,838` vs `0,209`) gây dao động gradient khá mạnh ở giai đoạn đầu; nếu áp dụng trọng số lớp trên tập nhỏ nên cân nhắc làm mượt (ví dụ căn bậc hai).
+   - Khi tắt trọng số lớp, `Val Macro-F1` đạt `0,6600` (nhỉnh hơn `+0,0195`) nhưng chênh lệch này nằm trong biên dao động `±0,03` của một seed trên 718 mẫu val, nên **chưa đủ cơ sở kết luận** trọng số lớp có lợi hay có hại. Trọng số nghịch đảo thô `13,6×` (`2,838` vs `0,209`) là một giả thuyết giải thích khả dĩ nhưng chưa được kiểm chứng; hướng kiểm tra tiếp theo là chạy nhiều seed hoặc thử trọng số làm mượt (ví dụ căn bậc hai).
 4. **Đánh giá cuối trên tập `Test` (`1.752` crop):**
    - Checkpoint `best.pt` của `ResNet-18` chuẩn (`output_resnet18_standard`) được giữ nguyên chưa chấm trên tập `test`, chờ nhóm thống nhất quy ước nhãn `kanal` rồi chạy `evaluate.py` **đúng 1 lần duy nhất** cùng các mô hình khác để lập bảng kết quả cuối cùng.
 

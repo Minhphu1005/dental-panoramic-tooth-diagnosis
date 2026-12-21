@@ -26,11 +26,13 @@
 
 ### Bảng kết quả `ResNet-18` và 2 Ablation của TV2
 
-| Cấu hình | Số tham số | Best Epoch | Val Loss | Val Acc | **Val Macro-F1** | Chênh so với chuẩn |
-|---|---:|---:|---:|---:|---:|---|
-| **`ResNet-18` chuẩn** (`skip=True`, có `class_weight`) | `11.172.805` | 40 | `1.0566` | `65,46%` | **`0,6405`** | Mốc gốc |
-| **Ablation 1:** không `class_weight` (`--no-class-weight`) | `11.172.805` | 22 | `0.8805` | `67,13%` | **`0,6600`** | `+0,0195` *(trong biên nhiễu `±0,03`)* |
-| **Ablation 2:** bỏ skip connection (`resnet18_noskip`) | `10.998.981` | 33 | `1.0021` | `55,15%` | **`0,5405`** | **`-0,1000` (tụt rõ rệt!)** |
+| Cấu hình | Số tham số | Best Epoch | Val Acc | **Val Macro-F1** | Chênh so với chuẩn |
+|---|---:|---:|---:|---:|---|
+| **`ResNet-18` chuẩn** (`skip=True`, có `class_weight`) | `11.172.805` | 40 | `65,46%` | **`0,6405`** | Mốc gốc |
+| **Ablation 1:** không `class_weight` (`--no-class-weight`) | `11.172.805` | 22 | `67,13%` | **`0,6600`** | `+0,0195` *(trong biên nhiễu `±0,03`, chưa kết luận được)* |
+| **Ablation 2:** bỏ skip connection (`resnet18_noskip`) | `10.998.981` | 33 | `55,15%` | **`0,5405`** | **`-0,1000` (lớn hơn nhiễu nhiều lần)** |
+
+> Không đưa cột `Val Loss` vào bảng: trong `train.py`, `val_loss` được tính bằng cùng hàm loss với lúc train, nên bản có `class_weight` và bản `--no-class-weight` dùng **hai công thức loss khác nhau**, số không so sánh được. Chỉ so Accuracy và Macro-F1.
 
 **Chi tiết từng lớp trên `Val` (`718` crop) của `ResNet-18` chuẩn (`best_val_confusion_matrix`):**
 - `Caries` (`335` mẫu): đoán đúng `226` (`Recall 67,5%`)
@@ -85,7 +87,7 @@
 
 ### TV2.2. Kiến trúc `ResNet-18` (`models/resnet.py`)
 - **Degradation problem là gì? Vì sao học phần dư $F(x) = H(x) - x$ dễ hơn học thẳng $H(x)$?**
-  - Khi mạng CNN sâu lên mà không có skip connection, ngay cả **train error cũng xấu đi** do khó tối ưu ánh xạ đồng nhất. Điều này được chứng minh trực tiếp trong **Ablation 2 (`resnet18_noskip`)**: bỏ skip connection làm `train_acc` chỉ đạt `66%` (so với `87%`) và `Val Macro-F1` tụt hẳn `-0,1000` (`0,6405 → 0,5405`).
+  - Khi mạng CNN sâu lên mà không có skip connection, ngay cả **train error cũng xấu đi** do khó tối ưu ánh xạ đồng nhất. Điều này được chứng minh trực tiếp trong **Ablation 2 (`resnet18_noskip`)**: bỏ skip connection làm `Val Macro-F1` tụt hẳn `-0,1000` (`0,6405 → 0,5405`) và mô hình cũng học chậm hơn ngay trên tập train: cùng ở epoch 33, `train_acc` là `76,6%` (có skip) so với `59,6%` (không skip).
   - Với $y = F(x) + x$, khi một khối không cần biến đổi nhiều, mạng chỉ cần đẩy $F(x) \to 0$. Lúc lan truyền ngược, $\frac{\partial y}{\partial x} = 1 + \frac{\partial F}{\partial x}$ luôn có số hạng $+1$ giúp gradient truyền thẳng về các tầng nông.
 - **Khi nào nhánh shortcut cần `Conv 1×1 stride 2 + BatchNorm`?**
   - Ở khối đầu tiên của Stage 2, 3, 4 khi kích thước không gian giảm một nửa (`stride=2`) và số kênh tăng gấp đôi (`64→128→256→512`), phải chiếu $x$ qua `Conv 1×1 stride 2` để khớp kích thước tensor trước khi cộng với $F(x)$.
@@ -99,7 +101,7 @@
 ### TV2.3 & TV2.4. `train.py` & `--resume`
 - **Class weight tính thế nào, vì sao cần (và bài học từ Ablation 1)?**
   - Trong `train.py`: $w_c = N / (K \cdot n_c)$ chuẩn hóa trung bình về `1.0` (`Caries: 0,209`, `Deep Caries: 0,838`, `Periapical Lesion: 2,838`, `Impacted: 0,740`, `Normal: 0,376`) để phạt nặng hơn khi đoán sai lớp hiếm (`Periapical Lesion` ít hơn `Caries` `13,6 lần`).
-  - Trong Ablation 1 (`--no-class-weight`), `Val Macro-F1` đạt `0,6600` (nhỉnh hơn `+0,0195`, nằm trong biên nhiễu `±0,03`), cho thấy trọng số nghịch đảo thô `13,6×` hơi gắt và làm loss dao động mạnh hơn ở giai đoạn đầu.
+  - Trong Ablation 1 (`--no-class-weight`), `Val Macro-F1` đạt `0,6600` (nhỉnh hơn `+0,0195`), nhưng chênh lệch này nằm trong biên nhiễu `±0,03` của 1 seed trên 718 mẫu val, nên **chưa đủ cơ sở kết luận** class weight có lợi hay có hại. Trọng số thô `13,6×` (`2,838` vs `0,209`) là một giả thuyết có thể giải thích, nhưng chưa được kiểm chứng (cần nhiều seed hoặc thử trọng số làm mượt).
 - **Vì sao Augmentation chỉ áp cho train, không áp cho val/test?**
   - Train cần tăng đa dạng dữ liệu để chống học vẹt; Val/Test phải giữ nguyên ảnh thật cố định để đánh giá công bằng và tái lập.
 - **Vì sao đánh giá phải dùng `torch.no_grad()`?**

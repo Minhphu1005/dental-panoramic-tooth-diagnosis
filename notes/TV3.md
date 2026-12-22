@@ -14,7 +14,7 @@
 | Kiểm tra dữ liệu `cls5` | Xong (xem mục Dữ liệu) |
 | Train MobileNetV2 và 2 ablation (width 0.5, không augmentation) | Xong (xem mục Kết quả) |
 | Grad-CAM cho cả 4 mô hình | Xong trên val (xem mục So sánh chung) |
-| Test cuối, chạy **một lần** (`--split test --final-test`) | Chờ cả nhóm chốt mô hình |
+| Test cuối, chạy **một lần** (`--split test --final-test`) | Xong 22/12 (xem mục Kết quả test cuối) |
 | Bảng so sánh chung 4 mô hình | Xong trên val (xem mục So sánh chung) |
 | Chương "Thực nghiệm và kết quả" | Chưa làm |
 
@@ -152,12 +152,32 @@ Quan sát:
 - Theo nhóm răng: LeNet yếu ở răng cửa (0,32). Nhóm cửa (34 răng) và nanh (22 răng) ít mẫu nên không so sánh chắc được.
 - Giới hạn: mỗi mô hình mới chạy 1 seed; epoch tốt nhất được chọn trên chính tập val nên điểm val hơi lạc quan. Khoảng tin cậy chưa tính dao động do seed.
 
+## Kết quả test cuối (1.752 răng, 294 ảnh panoramic)
+
+Chạy một lần ngày 22/12 bằng notebook `kaggle_tv3_final_test.ipynb` (Kaggle "TV3 final test cls5", phiên bản 2; phiên bản 1 dừng trước khi chấm vì thiếu cờ `--final-test`, chưa ra điểm nào). Nhóm đã chốt trước khi chạy: nhãn "kanal" tính là Deep Caries; bảng cuối gồm đúng 6 mô hình dưới đây. Kết quả nằm trên Drive `Models/TV3` sau khi tải lên.
+
+| Mô hình | Tham số | Accuracy | Macro-F1 [CI 95%] | F1 nguồn `test` (1.504) | F1 nguồn `val` (248) | Val Macro-F1 |
+|---|---|---|---|---|---|---|
+| DenseNet-121 ImageNet (TV4) | 6.958.981 | 0,722 | **0,681** [0,647; 0,713] | 0,674 | 0,713 | 0,720 |
+| DenseNet-121 tooth4 (TV4) | 6.952.709 | 0,679 | 0,635 [0,602; 0,666] | 0,631 | 0,651 | 0,660 |
+| DenseNet-121 từ đầu (TV4) | 6.952.709 | 0,660 | 0,620 [0,591; 0,648] | 0,621 | 0,614 | 0,655 |
+| **MobileNetV2 (TV3)** | 2.229.701 | 0,663 | 0,607 [0,577; 0,636] | 0,610 | 0,582 | 0,649 |
+| ResNet-18 (TV2) | 11.172.805 | 0,660 | 0,601 [0,569; 0,631] | 0,594 | 0,648 | 0,641 |
+| LeNet-5 (TV1) | 61.281 | 0,552 | 0,496 [0,467; 0,523] | 0,493 | 0,501 | 0,528 |
+
+CI 95% tính bằng bootstrap 2.000 lần, lấy mẫu theo ảnh panoramic (răng cùng ảnh đi cùng nhau). Nguồn `test` có nhãn đã quy đổi (gồm "kanal"), nguồn `val` cùng hệ nhãn với train.
+
+- Ba bản DenseNet khớp đúng số TV4 tự chấm trước đó (0,620 / 0,635 / 0,681).
+- Thứ hạng giữ như trên val. Mọi mô hình giảm 0,02–0,04 so với val, đúng như dự đoán vì epoch tốt nhất được chọn trên val.
+- Chênh lệch rõ (CI của hiệu số không chứa 0): ImageNet hơn mọi mô hình khác; mọi mô hình hơn LeNet; DenseNet tooth4 hơn ResNet-18 (0,034).
+- Không rõ: MobileNetV2 so với ResNet-18 (+0,006), DenseNet từ đầu (−0,013), DenseNet tooth4 (−0,028); DenseNet từ đầu so với tooth4 (−0,015). Nghĩa là MobileNetV2 ngang các mô hình lớn hơn 3–5 lần, nhưng không chứng minh được là hơn.
+- Accuracy theo nhóm răng (test): MobileNetV2 cửa 0,573, hàm 0,681, nanh 0,524, tiền hàm 0,625; răng nanh khó nhất với mọi mô hình trừ ImageNet.
+- Đã dùng tập test, không chỉnh mô hình theo số này nữa.
+
 ## Cần hỏi nhóm
 
-- TV1: răng 36 của `train_696.png` giữ nhãn nào? Theo quy tắc ưu tiên của TV1 thì là Periapical Lesion.
-- Cả nhóm: có đồng ý quy ước của TV1 "kanal" → Deep Caries không? (137/167 răng Deep Caries của test, chỉ ảnh hưởng test.)
-- TV1, TV2, TV4: chốt mô hình đưa vào bảng cuối.
-- Cả nhóm: email để chia quyền sửa thư mục Drive.
+- TV1: răng 36 của `train_696.png` (val) có 2 nhãn. Đề xuất giữ nguyên dữ liệu và ghi vào phần giới hạn.
+- Đã chốt 22/12: "kanal" → Deep Caries; bảng cuối gồm 6 mô hình ở mục Kết quả test cuối.
 
 ## Cách chạy
 

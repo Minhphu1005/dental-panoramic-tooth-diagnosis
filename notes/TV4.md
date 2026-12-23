@@ -20,7 +20,7 @@
 | Viết DenseNet-121 (`models/densenet.py`) | Xong |
 | Làm data bài phụ nhóm răng (`prepare_data.py --task tooth` → `tooth4.zip`) | Xong. Còn tạo Pull Request cho Thành viên 1 review |
 | 4 lượt train (train từ đầu, pretrain nhóm răng, fine-tune từ checkpoint nhóm răng, fine-tune từ ImageNet) và chấm test | Xong |
-| Báo cáo: mục Transfer learning, Nhận xét và kết luận; làm slide | Chưa làm |
+| Báo cáo: mục Transfer learning, Nhận xét và kết luận; làm slide | Xong |
 
 Không cần vẽ khung răng bằng tay: răng Normal của bài chính đã lấy từ khung của tập (b) (Thành viên 1 làm).
 

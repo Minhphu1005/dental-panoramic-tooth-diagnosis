@@ -1,15 +1,5 @@
-"""Combine every evaluate.py run into one comparison table and charts (TV3).
+"""Gộp kết quả của evaluate.py thành bảng so sánh và biểu đồ.
 
-Reads results/all_results.csv (one row per evaluate.py run; the latest row per run+split wins)
-and, optionally, the history.csv of each training run for loss / Macro-F1 curves.
-
-Writes to --output-dir:
-- comparison.md / comparison.csv : models sorted by Macro-F1
-- metrics_bar.png                : accuracy and Macro-F1 per model
-- params_vs_f1.png               : model size vs Macro-F1 (bubble = latency)
-- curves.png                     : train/val loss and val Macro-F1 per epoch (with --history)
-
-Example:
     python compare_results.py --split val --history "outputs/*/history.csv"
 """
 
@@ -49,7 +39,7 @@ def load_rows(summary_csv: Path, split: str | None) -> list[dict[str, str]]:
         for row in csv.DictReader(f):
             if split and row["split"] != split:
                 continue
-            latest[(row["run"], row["split"])] = row  # later rows overwrite earlier ones
+            latest[(row["run"], row["split"])] = row  # chạy lại thì lấy dòng mới nhất
     rows = sorted(latest.values(), key=lambda r: float(r["macro_f1"]), reverse=True)
     if not rows:
         raise ValueError(f"No rows for split={split!r} in {summary_csv}")

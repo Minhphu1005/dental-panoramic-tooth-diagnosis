@@ -1,17 +1,8 @@
-"""Shared evaluation for DENTEX tooth classification (TV3).
+"""Chấm một checkpoint: metrics, ma trận nhầm lẫn, dự đoán từng ảnh, Grad-CAM.
 
-For one checkpoint (best.pt from train.py) on one split, writes to --output-dir:
-- metrics.json: loss, accuracy, Macro-F1, weighted-F1, per-class precision/recall/F1,
-  confusion matrix, parameter count, inference latency per image
-- confusion_matrix.png, per_class.csv, predictions.csv (for error analysis)
-- gradcam/*.png when --gradcam N is given (misclassified samples first)
-and appends one row to --summary-csv so all models end up in one comparison table.
-
-Examples:
-    python evaluate.py --self-test
-    python evaluate.py --ckpt outputs/cls5_mobilenetv2/best.pt --data-dir data/cls5
-    python evaluate.py --ckpt outputs/cls5_mobilenetv2/best.pt --gradcam 16
+    python evaluate.py --ckpt outputs/cls5_mobilenetv2/best.pt --data-dir data/cls5 --gradcam 16
     python evaluate.py --ckpt outputs/cls5_mobilenetv2/best.pt --split test --final-test
+    python evaluate.py --self-test
 """
 
 from __future__ import annotations
@@ -34,14 +25,11 @@ import train as T
 from models import build_model
 
 
-# ----------------------------------------------------------------------------- model & data
-
 def load_checkpoint_model(ckpt_path: Path, device: torch.device) -> tuple[nn.Module, dict[str, Any]]:
-    """Rebuild the model recorded in a train.py checkpoint and load its weights."""
     if not ckpt_path.is_file():
         raise FileNotFoundError(f"Checkpoint not found: {ckpt_path}")
     ckpt = T._load_torch_checkpoint(ckpt_path, map_location="cpu")
-    # Weights come from the checkpoint, so never download pretrained weights here.
+    # trọng số lấy từ checkpoint, không cần tải bản pretrained
     kwargs = {**ckpt.get("model_kwargs", {}), "pretrained": False}
     model = build_model(
         ckpt["model_name"],
@@ -54,7 +42,6 @@ def load_checkpoint_model(ckpt_path: Path, device: torch.device) -> tuple[nn.Mod
 
 
 def build_eval_dataset(args: argparse.Namespace, ckpt: dict[str, Any]) -> tuple[Dataset, list[str]]:
-    """Return the evaluation dataset (same preprocessing as training, no augmentation)."""
     if args.synthetic:
         ds = T.SyntheticToothDataset(
             num_samples=64,
@@ -91,17 +78,14 @@ def build_eval_dataset(args: argparse.Namespace, ckpt: dict[str, Any]) -> tuple[
     return T.SplitCSVDataset(samples, transform), [str(p) for p, _ in samples]
 
 
-# ----------------------------------------------------------------------------- metrics
-
 def confusion_matrix(y_true: np.ndarray, y_pred: np.ndarray, num_classes: int) -> np.ndarray:
-    """cm[i, j] = number of samples of true class i predicted as class j."""
+    # hàng: nhãn thật, cột: nhãn đoán
     cm = np.zeros((num_classes, num_classes), dtype=np.int64)
     np.add.at(cm, (y_true, y_pred), 1)
     return cm
 
 
 def metrics_from_cm(cm: np.ndarray) -> dict[str, Any]:
-    """Accuracy, per-class P/R/F1, Macro-F1 (main metric) and support-weighted F1."""
     m = T.compute_metrics_from_cm(cm)
     support = cm.sum(axis=1)
     m["weighted_f1"] = (
@@ -113,7 +97,6 @@ def metrics_from_cm(cm: np.ndarray) -> dict[str, Any]:
 
 @torch.no_grad()
 def predict(model: nn.Module, loader: DataLoader, device: torch.device) -> tuple[np.ndarray, np.ndarray, float]:
-    """Return softmax probabilities (N, K), true labels (N,), and mean cross-entropy loss."""
     probs, targets, loss_sum = [], [], 0.0
     for images, labels in loader:
         images, labels = images.to(device), labels.to(device)
@@ -128,12 +111,11 @@ def predict(model: nn.Module, loader: DataLoader, device: torch.device) -> tuple
 @torch.no_grad()
 def measure_latency_ms(model: nn.Module, sample: torch.Tensor, device: torch.device,
                        runs: int = 50, warmup: int = 10) -> float:
-    """Mean forward time for one image (batch size 1), after warm-up."""
     x = sample.unsqueeze(0).to(device)
     sync = torch.cuda.synchronize if device.type == "cuda" else (lambda: None)
     for _ in range(warmup):
         model(x)
-    sync()  # GPU runs asynchronously: wait before starting the clock
+    sync()  # GPU chạy bất đồng bộ, phải chờ xong mới bấm giờ
     start = time.perf_counter()
     for _ in range(runs):
         model(x)
@@ -141,10 +123,7 @@ def measure_latency_ms(model: nn.Module, sample: torch.Tensor, device: torch.dev
     return (time.perf_counter() - start) / runs * 1000.0
 
 
-# ----------------------------------------------------------------------------- Grad-CAM
-
-# Last feature maps before global pooling, i.e. what the classifier actually sees.
-# The last Conv2d is not enough: in DenseNet it outputs only 32 of the 1024 channels.
+# Lớp ngay trước global pooling. DenseNet không lấy conv cuối được vì nó chỉ ra 32/1024 kênh.
 CAM_LAYERS = {
     "mobilenet": "features.18",
     "resnet": "layer4",
@@ -153,15 +132,13 @@ CAM_LAYERS = {
 
 
 def default_cam_layer(model: nn.Module, model_name: str) -> str:
-    """Default Grad-CAM target layer; falls back to the last Conv2d for other models (LeNet)."""
     for prefix, layer in CAM_LAYERS.items():
         if model_name.startswith(prefix):
             return layer
-    return find_last_conv(model)
+    return find_last_conv(model)  # LeNet
 
 
 def find_last_conv(model: nn.Module) -> str:
-    """Name of the last nn.Conv2d module."""
     name = None
     for n, mod in model.named_modules():
         if isinstance(mod, nn.Conv2d):
@@ -173,12 +150,7 @@ def find_last_conv(model: nn.Module) -> str:
 
 def grad_cam(model: nn.Module, x: torch.Tensor, layer_name: str,
              class_idx: int | None = None) -> tuple[np.ndarray, int]:
-    """Grad-CAM heatmap in [0, 1] with the input's H x W, for one image x of shape (1, C, H, W).
-
-    1. Keep the target layer's feature maps A_k.
-    2. Gradient of the class score w.r.t. A_k, averaged over space -> weight alpha_k.
-    3. heatmap = ReLU(sum_k alpha_k * A_k), upsampled to the input size.
-    """
+    """Heatmap trong [0, 1], cùng cỡ ảnh vào. x có shape (1, C, H, W)."""
     layer = dict(model.named_modules())[layer_name]
     store: dict[str, torch.Tensor] = {}
     handle = layer.register_forward_hook(lambda _m, _i, out: store.__setitem__("act", out))
@@ -189,7 +161,7 @@ def grad_cam(model: nn.Module, x: torch.Tensor, layer_name: str,
             grads = torch.autograd.grad(logits[0, idx], store["act"])[0]
     finally:
         handle.remove()
-    weights = grads.mean(dim=(2, 3), keepdim=True)
+    weights = grads.mean(dim=(2, 3), keepdim=True)  # alpha_k
     cam = F.relu((weights * store["act"].detach()).sum(dim=1, keepdim=True))
     cam = F.interpolate(cam, size=x.shape[-2:], mode="bilinear", align_corners=False)[0, 0]
     peak = float(cam.max())
@@ -233,8 +205,6 @@ def save_gradcams(model: nn.Module, dataset: Dataset, ids: list[str], y_true: np
     return len(chosen)
 
 
-# ----------------------------------------------------------------------------- outputs
-
 def save_confusion_png(cm: np.ndarray, class_names: list[str], path: Path, title: str) -> None:
     import matplotlib
     matplotlib.use("Agg")
@@ -275,17 +245,9 @@ def append_summary(path: Path, row: dict[str, Any]) -> None:
         writer.writerow(row)
 
 
-# ----------------------------------------------------------------------------- self-test
-
 def run_self_test() -> None:
-    """Checklist TV3.3: metric code must match a hand-computed example (10 samples, 3 classes).
-
-    y_true = 0 0 0 0 1 1 1 2 2 2
-    y_pred = 0 0 1 2 1 1 0 2 2 1
-    cm = [[2,1,1],[1,2,0],[0,1,2]], accuracy = 6/10
-    precision = 2/3, 2/4, 2/3   recall = 2/4, 2/3, 2/3
-    F1 = 4/7, 4/7, 2/3          Macro-F1 = 38/63, weighted-F1 = 0.6
-    """
+    # Ví dụ tính tay: 10 mẫu, 3 lớp
+    # precision 2/3, 2/4, 2/3; recall 2/4, 2/3, 2/3; F1 4/7, 4/7, 2/3
     y_true = np.array([0, 0, 0, 0, 1, 1, 1, 2, 2, 2])
     y_pred = np.array([0, 0, 1, 2, 1, 1, 0, 2, 2, 1])
     cm = confusion_matrix(y_true, y_pred, 3)
@@ -308,8 +270,6 @@ def run_self_test() -> None:
         pass
     print(f"[self-test] PASSED: accuracy=0.600, Macro-F1={38 / 63:.4f}, weighted-F1=0.600")
 
-
-# ----------------------------------------------------------------------------- main
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Evaluate a train.py checkpoint on DENTEX tooth crops.")

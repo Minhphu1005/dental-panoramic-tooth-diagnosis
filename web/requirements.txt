@@ -1,0 +1,11 @@
+# Web demo chạy trên CPU. Bản torch CPU nhẹ hơn nhiều bản CUDA:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+torch>=2.2
+fastapi>=0.110
+uvicorn>=0.29
+pydantic>=2
+numpy
+pillow
+opencv-python-headless
+# chỉ cần khi chạy lại build_assets.py
+pandas

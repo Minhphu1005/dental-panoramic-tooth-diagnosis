@@ -1,0 +1,4 @@
+# Sinh ra bởi build_assets.py: trọng số model (~110 MB), ảnh mẫu, số liệu. Không đưa lên git.
+assets/
+__pycache__/
+*.log

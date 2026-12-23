@@ -17,6 +17,8 @@ Ablation (cách chia tập giữ nguyên):
     ... --name cls5_m40 --margin 0.40
 Bản cũ, Normal chia đều 4 nhóm răng (chỉ để so sánh trong báo cáo):
     ... --even-normal
+Bài phụ T3 của TV4 (4 nhóm răng từ tập (b), ra tooth4.zip):
+    ... --task tooth
 """
 
 from __future__ import annotations
@@ -192,6 +194,47 @@ def match_normal_groups(
     return pd.concat([disease, *sampled], ignore_index=True)
 
 
+# ---------------------------------------------------------------- T3: 4 nhóm răng (TV4.3)
+
+# Tên lớp phải trùng DEFAULT_TASK_CLASSES["tooth4"] trong train.py.
+TOOTH_CLASSES = ["Incisor", "Canine", "Premolar", "Molar"]
+TOOTH_GROUPS = {"cửa": "Incisor", "nanh": "Canine", "tiền hàm": "Premolar", "hàm": "Molar"}
+TOOTH_SPLIT = {"val": 0.15, "test": 0.15}  # phần còn lại là train
+
+
+def load_tooth_boxes(eda_dir: Path, seed: int) -> pd.DataFrame:
+    """Mọi khung răng của tập (b), nhãn = nhóm răng. Chia train/val/test theo ảnh.
+
+    Bỏ ảnh (b) trùng với ảnh mà cls5 dùng để chọn hoặc chấm mô hình (val + test của cls5),
+    để lúc fine-tune từ T3 backbone chưa từng thấy các ảnh đó.
+    """
+    ann = pd.read_csv(eda_dir / "annotations_all.csv")
+    teeth = ann[ann.subset == "b"].rename(columns={"split": "source_set"})
+    teeth = teeth.assign(label=teeth.group.map(TOOTH_GROUPS))
+    teeth = teeth[(teeth.w >= MIN_BOX) & (teeth.h >= MIN_BOX)]
+
+    # Ảnh val/test của cls5 (tính lại bằng đúng hàm và seed đã tạo cls5, chỉ cần CSV).
+    cls5 = load_boxes(eda_dir, seed)
+    cls5_held_out = set(cls5[cls5.split != "train"].path)
+
+    pairs = pd.read_csv(eda_dir / "overlap_pairs.csv")
+    b_vs_c = pairs[pairs.so_sanh.str.startswith("(b) ↔ (c)")]
+    # Trùng val/test chính thức: bỏ hết, kể cả ảnh (c) không có khung nên không vào cls5.
+    official = b_vs_c.so_sanh.isin(["(b) ↔ (c)-val", "(b) ↔ (c)-test"])
+    leaked = set(b_vs_c[official | b_vs_c.anh_B.isin(cls5_held_out)].anh_A)
+    # Ảnh giống hệt nhau ngay trong (b): giữ một bản, bỏ bản kia (không thêm thông tin, dễ rò rỉ train/val).
+    duplicates = set(pairs[pairs.so_sanh == "trong (b)"].anh_B)
+    print(f"T3: bỏ {len(leaked)} ảnh (b) trùng val/test của cls5, {len(duplicates - leaked)} ảnh trùng trong (b)")
+    teeth = teeth[~teeth.path.isin(leaked | duplicates)]
+
+    images = np.random.default_rng(seed).permutation(sorted(teeth.path.unique()))
+    n_val, n_test = (round(len(images) * TOOTH_SPLIT[s]) for s in ("val", "test"))
+    split_of = {path: "val" for path in images[:n_val]}
+    split_of |= {path: "test" for path in images[n_val:n_val + n_test]}
+    teeth["split"] = teeth.path.map(split_of).fillna("train")
+    return teeth[["source_set", "path", "label", "fdi", "group", "x", "y", "w", "h", "split"]]
+
+
 # ---------------------------------------------------------------- cắt ảnh
 
 
@@ -233,30 +276,33 @@ def write_crops(teeth: pd.DataFrame, args: argparse.Namespace, work_dir: Path) -
 # ---------------------------------------------------------------- kiểm tra và xem trước
 
 
-def check(teeth: pd.DataFrame, work_dir: Path) -> None:
+def check(teeth: pd.DataFrame, work_dir: Path, classes: list[str]) -> None:
     """Các điều kiện "Done khi" của TV1.3; sai thì dừng, không xuất zip."""
     per_image = teeth.groupby("source_image").split.nunique()
     assert (per_image == 1).all(), f"Rò rỉ: ảnh nằm ở 2 tập {list(per_image[per_image > 1].index)}"
     assert teeth.crop.is_unique, "Tên crop bị trùng"
-    assert set(teeth.label) == set(CLASSES), f"Thiếu hoặc thừa lớp: {set(teeth.label) ^ set(CLASSES)}"
+    assert set(teeth.label) == set(classes), f"Thiếu hoặc thừa lớp: {set(teeth.label) ^ set(classes)}"
     assert pd.crosstab(teeth.split, teeth.label).to_numpy().min() > 0, "Có tập bị thiếu lớp"
     missing = [c for c in teeth.crop if not (work_dir / c).is_file()]
     assert not missing, f"Thiếu {len(missing)} file crop, ví dụ {missing[:3]}"
 
 
-def write_preview(teeth: pd.DataFrame, args: argparse.Namespace, work_dir: Path, out: Path) -> None:
-    """20 crop ngẫu nhiên (mỗi lớp một hàng) và 3 ảnh panoramic có vẽ khung."""
+def write_preview(teeth: pd.DataFrame, args: argparse.Namespace, work_dir: Path, out: Path,
+                  classes: list[str]) -> None:
+    """4 crop ngẫu nhiên mỗi lớp (mỗi lớp một hàng) và 3 ảnh panoramic có vẽ khung."""
     out.mkdir(parents=True, exist_ok=True)
     size, label_w = args.img_size, 170
-    sheet = Image.new("L", (label_w + 4 * size, len(CLASSES) * size), 255)
-    for row, name in enumerate(CLASSES):
+    sheet = Image.new("L", (label_w + 4 * size, len(classes) * size), 255)
+    for row, name in enumerate(classes):
         ImageDraw.Draw(sheet).text((8, row * size + size // 2), name, fill=0)
         for col, crop in enumerate(teeth[teeth.label == name].sample(4, random_state=args.seed).crop):
             with Image.open(work_dir / crop) as im:
                 sheet.paste(im, (label_w + col * size, row * size))
-    sheet.save(out / "crops_20.png")
+    sheet.save(out / f"crops_{4 * len(classes)}.png")
 
-    with_normal = teeth[teeth.label == "Normal"].drop_duplicates("path")
+    # cls5: chọn ảnh có răng Normal để thấy cả khung xanh lẫn đỏ. tooth4: ảnh nào cũng đủ khung.
+    with_normal = teeth[teeth.label == "Normal"] if "Normal" in classes else teeth
+    with_normal = with_normal.drop_duplicates("path")
     for row in with_normal.groupby("split").sample(1, random_state=args.seed).itertuples():
         image = load_gray(args.raw_dir / row.path, args.clahe).convert("RGB")
         draw = ImageDraw.Draw(image)
@@ -271,7 +317,9 @@ def write_preview(teeth: pd.DataFrame, args: argparse.Namespace, work_dir: Path,
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(description="Cắt răng DENTEX thành bộ dữ liệu cls5.")
+    p = argparse.ArgumentParser(description="Cắt răng DENTEX thành bộ dữ liệu cls5 (hoặc tooth4 cho T3).")
+    p.add_argument("--task", choices=["cls5", "tooth"], default="cls5",
+                   help="cls5: bài chính 5 lớp. tooth: T3, 4 nhóm răng từ tập (b) (TV4).")
     p.add_argument("--eda-dir", type=Path, required=True)
     p.add_argument("--raw-dir", type=Path, default=Path("/content/dentex_raw"))
     p.add_argument("--out-dir", type=Path, required=True, help="Nơi đặt file zip, ví dụ .../DENTEX_crops")
@@ -285,12 +333,18 @@ def main() -> None:
     p.add_argument("--seed", type=int, default=42)
     args = p.parse_args()
 
-    args.name = args.name or ("cls5_even" if args.even_normal else "cls5")
+    if args.task == "tooth":
+        args.name, classes = args.name or "tooth4", TOOTH_CLASSES
+    else:
+        args.name, classes = args.name or ("cls5_even" if args.even_normal else "cls5"), CLASSES
     work_dir = args.work_dir / args.name
     if work_dir.exists():
         raise SystemExit(f"{work_dir} đã tồn tại: xoá thư mục này hoặc đổi --name rồi chạy lại.")
 
-    teeth = load_boxes(args.eda_dir, args.seed, match_normal=not args.even_normal)
+    if args.task == "tooth":
+        teeth = load_tooth_boxes(args.eda_dir, args.seed)
+    else:
+        teeth = load_boxes(args.eda_dir, args.seed, match_normal=not args.even_normal)
     teeth["source_image"] = teeth.path.map(lambda s: Path(s).name)
     teeth = teeth.sort_values(["split", "source_image", "x", "y"]).reset_index(drop=True)
     number = teeth.groupby("source_image").cumcount()
@@ -298,7 +352,7 @@ def main() -> None:
 
     ensure_raw(args.raw_dir)
     write_crops(teeth, args, work_dir)
-    check(teeth, work_dir)
+    check(teeth, work_dir, classes)
 
     # source_set: train/val/test gốc của DENTEX. Trong tập test, "val" dùng cùng hệ nhãn với train
     # còn "test" dùng hệ nhãn khác, nên báo cáo có thể tách điểm hai phần này.
@@ -307,8 +361,8 @@ def main() -> None:
     split_csv.to_csv(work_dir / "split.csv", index=False)
 
     preview = args.out_dir / f"{args.name}_preview"
-    write_preview(teeth, args, work_dir, preview)
-    table = pd.crosstab(teeth.label, teeth.split, margins=True, margins_name="tổng").reindex([*CLASSES, "tổng"])
+    write_preview(teeth, args, work_dir, preview, classes)
+    table = pd.crosstab(teeth.label, teeth.split, margins=True, margins_name="tổng").reindex([*classes, "tổng"])
     table = table[["train", "val", "test", "tổng"]]
     table.loc["số ảnh"] = [*(teeth[teeth.split == s].source_image.nunique() for s in ("train", "val", "test")),
                            teeth.source_image.nunique()]

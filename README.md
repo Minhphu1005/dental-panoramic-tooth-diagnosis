@@ -120,7 +120,37 @@ Kết quả đầu ra trong `--output-dir`:
 
 ---
 
-## 5. Quy trình làm việc nhóm với Git
+## 5. Đánh giá mô hình với `evaluate.py`
+
+```bash
+# Kiểm tra công thức metric bằng ví dụ tính tay (10 mẫu, 3 lớp)
+python evaluate.py --self-test
+
+# Đánh giá trên val (mặc định), kèm Grad-CAM cho 16 ảnh (ảnh đoán sai trước)
+python evaluate.py --ckpt outputs/cls5_resnet18/best.pt --data-dir data/cls5 --gradcam 16
+
+# Test cuối: chỉ chạy MỘT lần khi đã chốt mô hình
+python evaluate.py --ckpt outputs/cls5_resnet18/best.pt --data-dir data/cls5 --split test --final-test
+```
+
+`evaluate.py` đọc tên mô hình, số lớp và cách chuẩn hóa ảnh từ checkpoint, nên dùng chung được cho mọi mô hình đã đăng ký.
+
+Kết quả trong `results/<tên thư mục checkpoint>/<split>/`:
+- `metrics.json`: loss, accuracy, Macro-F1, weighted-F1, precision/recall/F1 từng lớp, confusion matrix, số tham số, thời gian suy luận mỗi ảnh.
+- `confusion_matrix.png`, `per_class.csv`, `predictions.csv` (từng ảnh: nhãn đúng, dự đoán, xác suất).
+- `gradcam/`: ảnh Grad-CAM khi dùng `--gradcam N` (mặc định lấy lớp đặc trưng cuối trước pooling, đổi bằng `--cam-layer`).
+
+Mỗi lần chạy thêm một dòng vào `results/all_results.csv` để gộp bảng so sánh cuối kỳ. Trên Colab nên trỏ `--output-dir` và `--summary-csv` vào thư mục `results/` trên Drive chung.
+
+### Gộp bảng so sánh các mô hình
+```bash
+python compare_results.py --split val --history "outputs/*/history.csv"
+```
+Đọc `results/all_results.csv` (lấy lần chấm mới nhất của mỗi run) và các `history.csv`, xuất vào `results/comparison/`: `comparison.md`/`.csv` (xếp theo Macro-F1), `metrics_bar.png` (accuracy, Macro-F1), `params_vs_f1.png` (kích thước so với Macro-F1, bong bóng là tốc độ), `curves.png` (loss train/val và val Macro-F1 theo epoch).
+
+---
+
+## 6. Quy trình làm việc nhóm với Git
 
 1. Clone repo về máy và tạo nhánh riêng: `git checkout -b tv1` (hoặc `tv2`, `tv3`, `tv4`).
 2. Mỗi người làm trên file mình sở hữu + ghi câu trả lời vấn đáp vào `notes/TVx.md`.

@@ -43,15 +43,7 @@ Chép 1.752 ảnh tập test của dataset chuẩn ra `dental-cls5-normal/build/
 
 Tải lên một file lấy từ các thư mục này (hoặc từ `cls5_normal_matched/crops`) thì web tự nhận ra và hiện nhãn thật. Web nhận ra file bằng cách so từng byte với ảnh gốc, nên đổi tên file không đánh lừa được.
 
-Đường dẫn dataset mặc định là `dental-cls5-normal/build/cls5_normal_matched/`, đổi được bằng biến môi trường `DENTEX_CROPS_DIR`. Web kiểm tra SHA-256 của `split.csv` (`e27639a3ea4c…`) để chắc chắn đang đọc bản chuẩn. Không có thư mục này (vd khi chạy Docker) thì web vẫn chạy, chỉ tắt cách chọn 1.
-
-## Chạy bằng Docker
-
-```bash
-python web/build_assets.py
-docker build -t dentex-demo web
-docker run --rm -p 8000:8000 dentex-demo
-```
+Đường dẫn dataset mặc định là `dental-cls5-normal/build/cls5_normal_matched/`, đổi được bằng biến môi trường `DENTEX_CROPS_DIR`. Web kiểm tra SHA-256 của `split.csv` (`e27639a3ea4c…`) để chắc chắn đang đọc bản chuẩn. Không có thư mục này thì web vẫn chạy, chỉ tắt cách chọn 1.
 
 ## Nguồn dữ liệu
 

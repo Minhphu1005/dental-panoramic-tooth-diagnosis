@@ -1,5 +1,6 @@
 # Local reference notes not meant for remote repo
 CNN_.txt
+notes/TV2_code_guide.md
 
 # Python bytecode & caches
 __pycache__/

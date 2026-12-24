@@ -1,7 +1,5 @@
 # TV1: Data + LeNet-5
 
-> Câu trả lời mục "Phải hiểu" phải **tự viết bằng lời của mình** (CHECKLIST, quy tắc 3).
-
 ## Tiến độ
 - [x] TV1.1 Tải data và EDA
 - [x] TV1.2 Gộp nhãn "không bệnh" (lấy khung có sẵn từ tập (b), không cần vẽ ở C3)
@@ -169,64 +167,64 @@ So với bản cũ (Macro-F1 0,573 trên val cũ): điểm thấp hơn nhưng đ
 
 ### C1. Setup
 - Branch là gì? Vì sao mỗi người một nhánh rồi gộp qua Pull Request?
-  - Trả lời:
+  - Trả lời: Branch là một nhánh code riêng, sửa ở đó không ảnh hưởng `main`. Mỗi người một nhánh để không ghi đè việc của nhau. Pull Request cho người khác xem và góp ý trước khi gộp, nên `main` luôn chạy được.
 - Vì sao không commit data và checkpoint lên GitHub?
-  - Trả lời:
+  - Trả lời: Các file này nặng và là file nhị phân, git lưu lại mọi phiên bản nên repo phình rất nhanh (GitHub cũng chặn file trên 100 MB). Chúng tạo lại được từ code, nên để trên Drive. DENTEX còn có giấy phép riêng (CC BY-NC-SA).
 
 ### C2. Nền tảng CNN
 - Công thức kích thước output conv `(W − K + 2P) / S + 1`: từng ký hiệu nghĩa là gì?
-  - Trả lời:
+  - Trả lời: W là cạnh ảnh vào, K là cạnh kernel, P là số pixel đệm mỗi bên, S là bước trượt; kết quả lẻ thì làm tròn xuống. Ví dụ W=224, K=7, P=3, S=2: (224 − 7 + 6)/2 + 1 = 112,5, lấy 112.
 - Số tham số một lớp conv; vì sao conv ít tham số hơn fully connected?
-  - Trả lời:
+  - Trả lời: K·K·C_vào·C_ra, cộng C_ra bias. Ví dụ 7·7·1·64 = 3.136, cộng 64 bias là 3.200. Conv ít tham số vì mỗi kernel chỉ nhìn một vùng nhỏ và dùng chung trọng số cho mọi vị trí; FC nối mọi đầu vào với mọi đầu ra, mỗi kết nối một trọng số riêng.
 - Pooling, ReLU để làm gì? Bỏ hàm kích hoạt thì sao?
-  - Trả lời:
+  - Trả lời: Pooling thu nhỏ feature map, giảm tính toán và giúp mô hình ít nhạy với dịch chuyển nhỏ. ReLU = max(0, x) tạo tính phi tuyến. Nếu bỏ hàm kích hoạt, nhiều lớp conv/FC chồng lên nhau chỉ tương đương một phép biến đổi tuyến tính, thêm lớp cũng không học được quan hệ phức tạp hơn.
 - Softmax + cross-entropy: mô hình xuất ra gì, loss đo gì?
-  - Trả lời:
+  - Trả lời: Mô hình xuất ra 5 logit (điểm thô) cho mỗi răng. Softmax đổi chúng thành 5 xác suất có tổng bằng 1. Cross-entropy = −log(xác suất của lớp đúng): xác suất lớp đúng càng thấp thì loss càng lớn. `CrossEntropyLoss` của PyTorch đã gồm softmax nên mô hình trả thẳng logit.
 - Một vòng train gồm 4 bước gì?
-  - Trả lời:
+  - Trả lời: Forward: đưa ảnh qua mô hình để có dự đoán. Loss: so dự đoán với nhãn. Backward: tính gradient của loss theo từng trọng số. Step: optimizer cập nhật trọng số. Trước backward phải xoá gradient cũ (`zero_grad`).
 - Overfitting là gì? Train / val / test khác nhau thế nào, vì sao test chỉ dùng một lần?
-  - Trả lời:
+  - Trả lời: Overfitting là mô hình khớp quá sát tập train nên kém trên dữ liệu mới: loss train giảm mà loss val tăng. Train để cập nhật trọng số, val để chọn epoch và siêu tham số, test để báo cáo cuối. Nếu xem test nhiều lần rồi chỉnh theo thì test thành val thứ hai, điểm báo cáo sẽ cao hơn thực tế.
 
 ### C3. Răng không bệnh
 - Vì sao chỉ lấy răng trong ảnh tập (c)?
-  - Trả lời:
+  - Trả lời: Chỉ ảnh tập (c) đã được bác sĩ xem và đóng khung răng bệnh, nên răng không có khung mới có thể coi là không mắc 4 bệnh. Ảnh chỉ có ở tập (b) không có nhãn bệnh, răng trong đó có thể bệnh mà ta không biết. Nhóm dùng khung của (b), nhưng chỉ ở những ảnh trùng với (c).
 - Vì sao không tự chẩn đoán bệnh? Giả định và giới hạn của lớp Normal?
-  - Trả lời:
+  - Trả lời: Nhóm không có chuyên môn nha khoa, tự đoán sẽ tạo nhãn sai. Giả định: không có khung bệnh trong (c) = không mắc 4 bệnh. Giới hạn: răng có thể đã trám, bọc mão, chữa tuỷ, hoặc bác sĩ bỏ sót, nên Normal không có nghĩa là khoẻ hoàn toàn.
 - Vì sao chọn trải đều các nhóm răng?
-  - Trả lời:
+  - Trả lời: Nếu Normal chỉ gồm một loại răng, mô hình sẽ học loại răng thay vì học bệnh. Nhóm lấy đều cửa, nanh, tiền hàm, hàm. Cách này chưa hết lệch: Impacted toàn là răng hàm, còn một nửa Normal là răng cửa và nanh, nên phải xem thêm Grad-CAM.
 
 ### TV1.1. EDA
 - COCO lưu `bbox` thế nào? Khác gì `[x1, y1, x2, y2]`?
-  - Trả lời:
+  - Trả lời: COCO lưu `[x, y, w, h]`: góc trên trái cùng chiều rộng và chiều cao. `[x1, y1, x2, y2]` lưu góc trên trái và góc dưới phải. Đổi qua lại: x2 = x + w, y2 = y + h. Đọc nhầm kiểu thì khung sẽ cắt sai chỗ.
 - Lớp nào nhiều nhất, ít nhất, chênh bao nhiêu lần? Ảnh hưởng gì tới train và đánh giá?
-  - Trả lời:
+  - Trả lời: Ở train, nhiều nhất là Caries (2.189), ít nhất là Periapical Lesion (158), chênh 13,9 lần. Mô hình dễ thiên về lớp đông, nên loss dùng class weight. Accuracy cũng dễ gây hiểu nhầm vì đoán toàn Caries vẫn được điểm khá, nên chỉ số chính là Macro-F1, tính trung bình đều cho 5 lớp.
 - Kích thước khung trung bình gợi ý kích thước input bao nhiêu?
-  - Trả lời:
+  - Trả lời: Khung bệnh trung bình 176×280 pixel, crop sau khi nới và đệm vuông có trung vị khoảng 332. Chọn 224 nghĩa là thu nhỏ khoảng 1,5 lần: còn đủ chi tiết, train nhanh, và đúng kích thước chuẩn của ResNet, MobileNet pretrained.
 
 ### TV1.2. Gộp nhãn
 - Gộp hai nguồn nhãn thì phải kiểm tra những gì?
-  - Trả lời:
+  - Trả lời: Tên ảnh có trỏ đúng ảnh không; hệ toạ độ và kích thước ảnh có giống nhau không; kiểu khung (xywh, polygon) có cùng dạng không; tên lớp có cùng nghĩa không; một răng có bị hai khung hoặc hai nhãn không. Ở đây răng trùng được tìm bằng IoU > 0,5, không bằng số răng, vì DENTEX có vài răng ghi sai số.
 
 ### TV1.3. `prepare_data.py`
 - Rò rỉ dữ liệu là gì? Vì sao chia theo crop lại gây rò rỉ?
-  - Trả lời:
+  - Trả lời: Rò rỉ là khi thông tin của val/test lọt vào train, làm điểm cao giả. Các răng trong cùng một ảnh panoramic có chung bệnh nhân, máy chụp, độ sáng, và crop cạnh nhau còn chồng lên nhau. Nếu chia theo crop, mô hình có thể nhận ra ảnh quen thay vì nhận ra bệnh. Vì vậy chia theo ảnh, và bỏ `train_332` vì trùng `test_181`.
 - Vì sao cần nới rộng khung?
-  - Trả lời:
+  - Trả lời: Để giữ phần quanh răng. Tổn thương quanh chóp nằm ở xương quanh đầu chân răng, sát hoặc ngoài mép khung; răng ngầm cũng cần thấy răng bên cạnh và xương. Nới quá nhiều thì lẫn răng khác, nên chọn 15%.
 - Vì sao đệm thành vuông rồi mới resize?
-  - Trả lời:
+  - Trả lời: Khung răng thường cao và hẹp. Resize thẳng về 224×224 sẽ kéo răng phình ngang, sai hình dạng, và mỗi răng méo một kiểu. Đệm đen thành vuông giữ đúng tỉ lệ. Nhược điểm: độ rộng phần đệm lộ ra tỉ lệ khung.
 - Stratified split là gì, vì sao cần?
-  - Trả lời:
+  - Trả lời: Là chia sao cho tỉ lệ các lớp ở các tập gần giống nhau. Cần vì Periapical Lesion rất ít, chia ngẫu nhiên có thể khiến val gần như không có lớp này và Macro-F1 không đáng tin. Một ảnh chứa nhiều răng khác lớp, nên `prepare_data.py` thử 2.000 cách chia theo ảnh rồi chọn cách cân nhất; val chiếm 14,9–15,8% ở mọi lớp.
 
 ### TV1.4. LeNet-5
 - LeNet gốc nhận input bao nhiêu? Cho ảnh 224 vào thì vấn đề nằm ở lớp nào, xử lý thế nào?
-  - Trả lời:
+  - Trả lời: Input gốc là 32×32. Với ảnh 224, sau pool thứ hai còn 16×53×53 = 44.944 giá trị, nên FC đầu tiên cần khoảng 5,4 triệu tham số, dễ overfit. Nhóm thêm average pooling đưa về 16×5×5 = 400 như bản gốc, cả mạng còn 61.281 tham số. Đổi lại mất bớt thông tin vị trí chi tiết.
 - Phần lớn tham số nằm ở conv hay FC? Vì sao?
-  - Trả lời:
+  - Trả lời: Ở FC: 58.709 trên 61.281, khoảng 96%; conv chỉ có 2.572. FC nối mọi đầu vào với mọi đầu ra, còn conv dùng chung kernel nhỏ cho cả ảnh.
 - Dự đoán: LeNet tốt hay kém hơn ResNet trên data này? Vì sao?
-  - Trả lời:
+  - Trả lời: Dự đoán LeNet kém hơn ResNet-18. LeNet chỉ có 2 lớp conv, vùng nhìn khoảng 16 pixel trước lớp average pooling, nên khó bắt được dấu hiệu lớn hoặc phức tạp. ResNet sâu hơn và có skip connection để train được. Rủi ro của ResNet là nhiều tham số (khoảng 11 triệu) trên gần 4.000 ảnh train nên dễ overfit. Sẽ đối chiếu khi có kết quả của TV2.
 
 ### TV1.5. Pipeline
 - Lớp nào hay bị nhầm với lớp nào? Có hợp lý về mặt y khoa không?
-  - Trả lời:
+  - Trả lời: Trên val: Caries và Normal nhầm nhau nhiều nhất (60 và 50 răng), Deep Caries bị đoán thành Caries (31/80, nhiều hơn số đoán đúng là 28). Có thể hiểu được: Caries nhẹ chỉ là vùng tối nhỏ nên giống răng thường, còn Caries và Deep Caries là hai mức độ của cùng một bệnh. Impacted dễ nhất (F1 0,88) vì răng nằm nghiêng và khác hẳn hình dạng. Periapical Lesion chỉ có 24 răng ở val nên điểm dao động mạnh.
 
 ## Cần ôn

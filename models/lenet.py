@@ -14,13 +14,45 @@ from __future__ import annotations
 
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 
 from models import register_model
 
 
-class LeNet5(nn.Module):
-    def __init__(self, num_classes: int = 5, in_channels: int = 1) -> None:
+class MixedPool2d(nn.Module):
+    """(1 - max_ratio) x adaptive average pool + max_ratio x adaptive max pool, tỉ lệ cố định, không có tham số học.
+
+    Average giữ thông tin chung của cả vùng; max giữ phản hồi mạnh nhất (đặc trưng nhỏ cục bộ)
+    mà average làm loãng khi gộp vùng lớn (53x53 -> 5x5, mỗi ô khoảng 11x11).
+    """
+
+    def __init__(self, output_size: int = 5, max_ratio: float = 0.5) -> None:
         super().__init__()
+        if not 0.0 <= max_ratio <= 1.0:
+            raise ValueError(f"max_ratio phải trong [0, 1], nhận được {max_ratio}")
+        self.output_size = output_size
+        self.max_ratio = max_ratio
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        avg = F.adaptive_avg_pool2d(x, self.output_size)
+        maximum = F.adaptive_max_pool2d(x, self.output_size)
+        return (1.0 - self.max_ratio) * avg + self.max_ratio * maximum
+
+
+class LeNet5(nn.Module):
+    """pool_type="avg" (mặc định) là LeNet-5 chính thức; "mixed" chỉ đổi lớp pool cuối (ablation).
+
+    max_ratio: tỉ lệ max trong pool "mixed" (0,5 = 50% avg + 50% max).
+    """
+
+    def __init__(self, num_classes: int = 5, in_channels: int = 1, pool_type: str = "avg",
+                 max_ratio: float = 0.5) -> None:
+        super().__init__()
+        if pool_type not in ("avg", "mixed"):
+            raise ValueError(f"pool_type phải là 'avg' hoặc 'mixed', nhận được {pool_type!r}")
+        self.pool_type = pool_type
+        self.max_ratio = 0.0 if pool_type == "avg" else max_ratio
+        last_pool = nn.AdaptiveAvgPool2d(5) if pool_type == "avg" else MixedPool2d(5, max_ratio)
         self.features = nn.Sequential(          # kích thước với input 224
             nn.Conv2d(in_channels, 6, 5),       # 6 x 220 x 220
             nn.ReLU(inplace=True),
@@ -28,7 +60,7 @@ class LeNet5(nn.Module):
             nn.Conv2d(6, 16, 5),                # 16 x 106 x 106
             nn.ReLU(inplace=True),
             nn.MaxPool2d(2),                    # 16 x 53 x 53
-            nn.AdaptiveAvgPool2d(5),            # 16 x 5 x 5
+            last_pool,                          # 16 x 5 x 5
         )
         self.classifier = nn.Sequential(
             nn.Linear(16 * 5 * 5, 120),
@@ -81,6 +113,21 @@ def build_lenet(num_classes: int = 5, in_channels: int = 1, **kwargs) -> nn.Modu
     if kwargs.get("pretrained"):
         raise ValueError("LeNet-5 tự viết không có trọng số pretrained.")
     return LeNet5(num_classes, in_channels)
+
+
+@register_model("lenet_mixed")
+def build_lenet_mixed(num_classes: int = 5, in_channels: int = 1, **kwargs) -> nn.Module:
+    if kwargs.get("pretrained"):
+        raise ValueError("LeNet-5 tự viết không có trọng số pretrained.")
+    return LeNet5(num_classes, in_channels, pool_type="mixed")
+
+
+@register_model("lenet_mixed25")
+def build_lenet_mixed25(num_classes: int = 5, in_channels: int = 1, **kwargs) -> nn.Module:
+    """75% avg + 25% max (E7)."""
+    if kwargs.get("pretrained"):
+        raise ValueError("LeNet-5 tự viết không có trọng số pretrained.")
+    return LeNet5(num_classes, in_channels, pool_type="mixed", max_ratio=0.25)
 
 
 @register_model("lenet_bn")

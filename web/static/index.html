@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DENTEX — Chẩn đoán bệnh răng trên X-quang toàn hàm</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M7 3c-2.5 0-4 2-4 4.6 0 2.4 1 4 1.6 6.3.6 2.4.9 7.1 2.6 7.1 1.6 0 1.6-4.6 3-6 .5-.5 1.1-.5 1.6 0 1.4 1.4 1.4 6 3 6 1.7 0 2-4.7 2.6-7.1.6-2.3 1.6-3.9 1.6-6.3C21 5 19.5 3 17 3c-1.9 0-3 1-5 1S8.9 3 7 3z"/></svg>
+    </div>
+    <div>
+      <h1>DENTEX</h1>
+      <p>Phân loại bệnh từng răng trên X-quang toàn hàm · So sánh 4 kiến trúc CNN</p>
+    </div>
+  </div>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="predict" aria-selected="true">Chẩn đoán</button>
+    <button role="tab" data-tab="compare">So sánh model</button>
+    <button role="tab" data-tab="dataset">Dataset</button>
+    <button role="tab" data-tab="ablation">Thử nghiệm</button>
+  </nav>
+</header>
+
+<main>
+  <!-- ============ 1. CHẨN ĐOÁN ============ -->
+  <section id="tab-predict" class="tab active">
+    <!-- ngăn kéo chọn ảnh: trượt ra từ bên trái, kết quả luôn nằm bên phải -->
+    <aside class="drawer" id="drawer" aria-label="Chọn ảnh">
+      <div class="drawer-head">
+        <h3>Chọn ảnh</h3>
+        <button class="drawer-close" id="drawer-close" title="Thu gọn" aria-label="Thu gọn">‹ Thu gọn</button>
+      </div>
+    <div class="seg source-seg" id="source-seg">
+      <button data-src="dataset" class="on"><b>1</b> Chọn theo lớp</button>
+      <button data-src="sample"><b>2</b> Ảnh X-quang mẫu</button>
+      <button data-src="upload"><b>3</b> Tải file lên</button>
+    </div>
+
+      <div class="src-panels">
+        <!-- 1. chọn theo lớp + số -->
+        <div class="card" id="src-dataset">
+          <div class="step">
+            <span class="step-no">1</span><h3>Chọn lớp</h3>
+          </div>
+          <div class="class-picker" id="class-picker"></div>
+          <div class="step">
+            <span class="step-no">2</span><h3>Chọn ảnh</h3>
+            <form class="jump" id="jump">
+              <label>Số <input type="number" id="jump-no" min="1" inputmode="numeric"></label>
+              <span class="hint" id="jump-range"></span>
+              <button type="submit" class="btn-ghost">Chọn</button>
+            </form>
+          </div>
+          <div class="crop-grid" id="crop-grid"></div>
+          <div class="pager" id="pager"></div>
+          <p class="note" id="ds-path"></p>
+        </div>
+
+        <!-- 2. ảnh toàn hàm mẫu -->
+        <div class="card pano-card" id="src-sample" hidden>
+          <div class="thumbs" id="thumbs"></div>
+          <div class="card-head">
+            <h3 id="pano-title">Ảnh toàn hàm</h3>
+            <div class="legend" id="pano-legend"></div>
+          </div>
+          <div class="pano" id="pano"><img id="pano-img" alt="Ảnh X-quang toàn hàm"></div>
+          <p class="note">Bấm vào một khung để chọn răng. Màu khung là nhãn thật.</p>
+        </div>
+
+        <!-- 3. tải file lên -->
+        <div class="card" id="src-upload" hidden>
+          <div class="drop" id="drop">
+            <input type="file" id="upload" accept="image/*" hidden>
+            <p><b>Kéo thả ảnh 1 răng vào đây</b> hoặc</p>
+            <label for="upload" class="btn-primary">Chọn file…</label>
+            <p class="hint">Ảnh lấy từ các thư mục dưới đây sẽ được tự nhận ra và hiện nhãn thật.</p>
+          </div>
+          <h3 class="sub">Thư mục ảnh test theo lớp</h3>
+          <p class="hint">Bấm "Sao chép", rồi dán vào ô địa chỉ của hộp thoại chọn file để mở đúng thư mục và xem ảnh trước khi chọn. Số đầu tên file trùng với số ở cách 1.</p>
+          <div class="folders" id="folders"></div>
+        </div>
+      </div>
+
+    </aside>
+    <button class="drawer-tab" id="drawer-tab" title="Mở ngăn chọn ảnh">Chọn ảnh ›</button>
+
+    <div class="intro row-between">
+      <div>
+        <h2>Thử chẩn đoán</h2>
+        <p>Chọn một răng ở ngăn bên trái. Cả 5 model sẽ cùng dự đoán răng đó. Mọi ảnh đều thuộc tập test, các model chưa từng thấy.</p>
+      </div>
+      <button class="btn-primary" id="drawer-toggle">Chọn ảnh khác</button>
+    </div>
+
+    <div class="stage">
+      <div class="card tooth-card">
+        <div class="card-head"><h3>Răng đang chọn</h3></div>
+        <div class="tooth" id="tooth">
+          <div class="empty">Chưa chọn răng.</div>
+        </div>
+      </div>
+      <div id="results" class="results"></div>
+    </div>
+  </section>
+
+  <!-- ============ 2. SO SÁNH ============ -->
+  <section id="tab-compare" class="tab">
+    <div class="intro row-between">
+      <div>
+        <h2>So sánh model</h2>
+        <p>Cùng dữ liệu, cùng cách chia tập, cùng cấu hình train. Chỉ khác kiến trúc. Test chạy đúng một lần.</p>
+      </div>
+      <div class="seg" id="split-toggle">
+        <button data-split="test" class="on">Test · 1.752 răng <small>(từ 294 ảnh)</small></button>
+        <button data-split="val">Val · 718 răng <small>(từ 102 ảnh)</small></button>
+      </div>
+    </div>
+
+    <div class="kpis" id="kpis"></div>
+
+    <div class="card">
+      <div class="card-head"><h3>Bảng tổng hợp</h3></div>
+      <div class="table-wrap"><table class="data" id="cmp-table"></table></div>
+      <p class="note">DenseNet-121 (ImageNet) dùng trọng số học sẵn từ ImageNet, nên không cùng điều kiện "train từ đầu" với 4 model còn lại. Bảng đặt nó riêng để tham khảo.</p>
+    </div>
+
+    <div class="two-col">
+      <div class="card">
+        <div class="card-head"><h3>F1 theo từng lớp</h3></div>
+        <div id="f1-chart" class="chart"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>Độ chính xác so với kích thước model</h3></div>
+        <div id="scatter" class="chart"></div>
+        <p class="note">Trục ngang theo thang log (số tham số).</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h3>Ma trận nhầm lẫn</h3>
+        <span class="hint">Hàng = nhãn thật, cột = dự đoán. Màu theo tỉ lệ trong hàng.</span>
+      </div>
+      <div class="cms" id="cms"></div>
+    </div>
+  </section>
+
+  <!-- ============ 3. DATASET ============ -->
+  <section id="tab-dataset" class="tab">
+    <div class="intro">
+      <h2>Dataset cls5</h2>
+      <p>Từ bộ DENTEX (MICCAI 2023): ảnh X-quang toàn hàm có khung từng răng và nhãn bệnh. Mỗi răng được cắt ra thành ảnh xám 224×224.</p>
+    </div>
+    <div class="kpis" id="ds-kpis"></div>
+    <div class="two-col">
+      <div class="card">
+        <div class="card-head"><h3>Số răng mỗi lớp</h3></div>
+        <div class="table-wrap"><table class="data" id="ds-table"></table></div>
+        <div id="ds-bars" class="chart"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>Ví dụ crop mỗi lớp</h3></div>
+        <img src="/crops_20.png" class="preview" alt="4 crop mẫu cho mỗi lớp">
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 4. THỬ NGHIỆM ============ -->
+  <section id="tab-ablation" class="tab">
+    <div class="intro">
+      <h2>Thử nghiệm của từng thành viên</h2>
+      <p>Mỗi người đổi đúng một yếu tố trên model của mình để xem yếu tố đó quan trọng tới đâu. Điểm là Macro-F1 trên val. Cột "chênh" so với bản chính của chính người đó.</p>
+    </div>
+    <div class="abl" id="abl"></div>
+  </section>
+</main>
+
+<footer>
+  <p><b>Chỉ phục vụ học tập.</b> Không dùng để chẩn đoán thật. Tập val chỉ có 24 ca Periapical nên điểm lớp này dao động mạnh.</p>
+  <p>PBL · Nhóm DENTEX · LeNet-5 (TV1) · ResNet-18 (TV2) · MobileNetV2 (TV3) · DenseNet-121 (TV4)</p>
+</footer>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

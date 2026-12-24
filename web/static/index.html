@@ -163,23 +163,6 @@
         <div id="ds-bars" class="chart"></div>
       </div>
       <div class="card">
-        <div class="card-head"><h3>Cách xử lý</h3></div>
-        <ol class="steps">
-          <li><b>Lấy răng bệnh</b> từ bộ (c) của DENTEX. Một răng có nhiều nhãn thì giữ nhãn nặng nhất: Periapical &gt; Impacted &gt; Deep Caries &gt; Caries.</li>
-          <li><b>Răng Normal</b>: DENTEX không có nhãn "khỏe", nên nhóm quy ước Normal là răng được đánh số nhưng không bị bác sĩ đánh dấu bệnh.</li>
-          <li><b>Chia tập theo ảnh</b>, không theo răng: mọi răng của một bệnh nhân nằm chung một tập, tránh rò rỉ. Thử 2.000 cách chia, chọn cách giữ mọi lớp gần đúng 15% ở val.</li>
-          <li><b>Cắt răng</b>: nới khung 15%, đệm đen thành hình vuông để răng không méo, resize 224×224.</li>
-          <li><b>Bỏ ảnh trùng</b> giữa train và test (train_332 = test_181).</li>
-        </ol>
-      </div>
-    </div>
-    <div class="two-col">
-      <div class="card">
-        <div class="card-head"><h3>Sửa lỗi "răng hẹp thì khỏe"</h3></div>
-        <p class="body">Bản đầu lấy Normal chia đều 4 nhóm răng, nên một nửa là răng cửa và răng nanh (hình hẹp), trong khi 74% răng bệnh là răng hàm. Model học mẹo hình dạng thay vì học bệnh. Bản chuẩn chọn Normal theo đúng tỉ lệ nhóm răng của răng bệnh.</p>
-        <div id="normal-chart" class="chart"></div>
-      </div>
-      <div class="card">
         <div class="card-head"><h3>Ví dụ crop mỗi lớp</h3></div>
         <img src="/crops_20.png" class="preview" alt="4 crop mẫu cho mỗi lớp">
       </div>
@@ -197,7 +180,7 @@
 </main>
 
 <footer>
-  <p><b>Chỉ phục vụ học tập.</b> Không dùng để chẩn đoán thật. Nhãn Normal là quy ước của nhóm; tập val chỉ có 24 ca Periapical nên điểm lớp này dao động mạnh.</p>
+  <p><b>Chỉ phục vụ học tập.</b> Không dùng để chẩn đoán thật. Tập val chỉ có 24 ca Periapical nên điểm lớp này dao động mạnh.</p>
   <p>PBL · Nhóm DENTEX · LeNet-5 (TV1) · ResNet-18 (TV2) · MobileNetV2 (TV3) · DenseNet-121 (TV4)</p>
 </footer>
 

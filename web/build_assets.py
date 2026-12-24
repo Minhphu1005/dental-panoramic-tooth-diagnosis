@@ -124,9 +124,7 @@ def build_metrics() -> dict:
     counts = {r["label"]: {k: int(r[k]) for k in ("train", "val", "test", "tổng")} for r in rows}
 
     return {"classes": CLASSES, "models": models, "ablation": ablation,
-            "dataset": {"counts": counts,
-                        "normal_groups": {"groups": ["Cửa", "Nanh", "Tiền hàm", "Hàm"],
-                                          "old": [400, 400, 400, 400], "new": [81, 38, 296, 1185]}}}
+            "dataset": {"counts": counts}}
 
 
 def build_samples() -> list[dict]:
@@ -146,20 +144,24 @@ def build_samples() -> list[dict]:
 
     (OUT / "samples" / "crops").mkdir(parents=True, exist_ok=True)
     samples = []
-    for img_name in chosen:
+    # Tên hiển thị "Ảnh test 01..12": tên gốc DENTEX (val_14.png) dễ bị hiểu nhầm là tập val của nhóm,
+    # trong khi các ảnh này thuộc tập TEST. Tên gốc vẫn giữ trong source_image để truy ngược.
+    for k, img_name in enumerate(chosen, start=1):
+        image_file = f"anh_test_{k:02d}.jpg"
         with Image.open(raw[img_name]) as im:
             gray = im.convert("L")
             width, height = gray.size
             scale = min(1.0, 1600 / width)
             gray.resize((round(width * scale), round(height * scale))).save(
-                OUT / "samples" / f"{Path(img_name).stem}.jpg", quality=88)
+                OUT / "samples" / image_file, quality=88)
         teeth = []
         for row in test[test.source_image == img_name].itertuples():
             crop_id = Path(row.path).stem
             (OUT / "samples" / "crops" / f"{crop_id}.png").write_bytes(zf.read(row.path))
             teeth.append({"crop_id": crop_id, "label": row.label, "fdi": int(row.fdi),
                           "box": [row.x / width, row.y / height, row.w / width, row.h / height]})
-        samples.append({"image": f"{Path(img_name).stem}.jpg", "source_image": img_name, "teeth": teeth})
+        samples.append({"image": image_file, "display": f"Ảnh test {k:02d}", "source_image": img_name,
+                        "teeth": teeth})
     print(f"{len(samples)} ảnh mẫu, {sum(len(s['teeth']) for s in samples)} răng, đủ 5 lớp")
     return samples
 

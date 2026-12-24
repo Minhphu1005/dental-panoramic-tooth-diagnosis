@@ -8,7 +8,7 @@ Trang demo so sánh 4 model phân loại bệnh răng của nhóm: LeNet-5 (TV1)
 |---|---|
 | Chẩn đoán | 3 cách chọn 1 răng của tập test: (1) chọn lớp rồi chọn số ảnh, (2) bấm vào răng trên ảnh X-quang mẫu, (3) tải file lên (kéo thả hoặc chọn file). Cả 5 model cùng dự đoán, kèm xác suất và Grad-CAM. |
 | So sánh model | Macro-F1, Accuracy, số tham số, tốc độ; F1 từng lớp; độ chính xác so với kích thước; ma trận nhầm lẫn. Chuyển được giữa test và val. |
-| Dataset | Số răng mỗi lớp, cách xử lý, sửa lỗi chọn Normal, crop mẫu. |
+| Dataset | Số ảnh và số răng mỗi lớp ở train/val/test, crop mẫu 5 lớp. |
 | Thử nghiệm | Ablation của từng thành viên, so với bản chính. |
 
 ## Chạy nhanh (Windows)

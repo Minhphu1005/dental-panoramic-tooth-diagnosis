@@ -56,7 +56,7 @@ function renderLegend() {
 
 function renderThumbs() {
   $("#thumbs").innerHTML = META.samples.map((s, i) =>
-    `<button data-i="${i}" title="${esc(s.source_image)}"><img src="/assets/${esc(s.image)}" alt="" loading="lazy"><span>${esc(s.source_image.replace(".png", ""))} · ${s.teeth.length} răng</span></button>`
+    `<button data-i="${i}" title="${esc(s.display)} · ${s.teeth.length} răng"><img src="/assets/${esc(s.image)}" alt="" loading="lazy"><span>${esc(s.display)} · ${s.teeth.length} răng</span></button>`
   ).join("");
   $("#thumbs").addEventListener("click", (e) => {
     const b = e.target.closest("button");
@@ -67,7 +67,7 @@ function renderThumbs() {
 function selectSample(i) {
   const s = META.samples[i];
   document.querySelectorAll("#thumbs button").forEach((b) => b.classList.toggle("on", Number(b.dataset.i) === i));
-  $("#pano-title").textContent = `Ảnh toàn hàm ${s.source_image.replace(".png", "")}`;
+  $("#pano-title").textContent = `${s.display} (ảnh toàn hàm)`;
   $("#pano-img").src = `/assets/${s.image}`;
   const pano = $("#pano");
   pano.querySelectorAll(".box").forEach((b) => b.remove());
@@ -80,7 +80,7 @@ function selectSample(i) {
     b.innerHTML = `<i style="background:${classColor(t.label)}">${t.fdi}</i>`;
     b.addEventListener("click", () => {
       pano.querySelectorAll(".box").forEach((o) => o.classList.toggle("on", o === b));
-      showTooth(`/assets/crops/${t.crop_id}.png`, { label: t.label, title: `Răng số <b>${t.fdi}</b>`, meta: s.source_image });
+      showTooth(`/assets/crops/${t.crop_id}.png`, { label: t.label, title: `${esc(s.display)} · răng số <b>${t.fdi}</b>` });
       runPredict({ crop_id: t.crop_id });
     });
     pano.appendChild(b);
@@ -353,12 +353,12 @@ $("#split-toggle").addEventListener("click", (e) => {
 
 /* ---------------------------------------------------------------- 3. dataset */
 function renderDataset() {
-  const { counts, normal_groups: ng } = META.dataset;
+  const { counts } = META.dataset;
   const total = counts["tổng"], imgs = counts["số ảnh"];
   $("#ds-kpis").innerHTML = [
     ["Ảnh X-quang toàn hàm", fmtInt(imgs["tổng"]), `train ${imgs.train} · val ${imgs.val} · test ${imgs.test} ảnh`],
     ["Răng cắt ra (crop)", fmtInt(total["tổng"]), `train ${fmtInt(total.train)} · val ${total.val} · test ${fmtInt(total.test)} răng`],
-    ["Số lớp", "5", "4 bệnh + Normal"],
+    ["Số lớp", "5", "Caries · Deep Caries · Periapical · Impacted · Normal"],
     ["Lớp hiếm nhất", fmtInt(counts["Periapical Lesion"]["tổng"]), `Periapical · ${fmt(counts["Periapical Lesion"]["tổng"] / total["tổng"] * 100, 1)}%`],
   ].map(([t, v, s]) => `<div class="kpi"><small>${t}</small><b>${v}</b><span>${esc(s)}</span></div>`).join("");
 
@@ -379,22 +379,6 @@ function renderDataset() {
   });
   $("#ds-bars").innerHTML = `<div style="margin-top:14px">${svgEl(W, 14 + META.classes.length * rowH, g)}</div>`;
 
-  // Normal: bản cũ vs bản chuẩn
-  const H2 = 210, B2 = 30, T2 = 10, L2 = 44, pw = W - L2 - 10, ph = H2 - T2 - B2;
-  const m2 = Math.max(...ng.old, ...ng.new), gw = pw / ng.groups.length;
-  const y = (v) => T2 + ph * (1 - v / m2);
-  let h = "";
-  [0, 400, 800, 1200].forEach((v) => { if (v <= m2) h += `<g class="grid"><line x1="${L2}" x2="${W - 10}" y1="${y(v)}" y2="${y(v)}"/></g><text x="${L2 - 6}" y="${y(v) + 4}" text-anchor="end">${fmtInt(v)}</text>`; });
-  ng.groups.forEach((name, i) => {
-    const x0 = L2 + i * gw + gw / 2 - 44;
-    [["old", "#c5ccd4"], ["new", "#0e7c86"]].forEach(([k, col], j) => {
-      const v = ng[k][i];
-      h += `<rect x="${x0 + j * 44}" y="${y(v)}" width="40" height="${ph * v / m2}" rx="3" fill="${col}"><title>${k === "old" ? "Bản cũ" : "Bản chuẩn"} · ${name}: ${v}</title></rect>
-        <text x="${x0 + j * 44 + 20}" y="${y(v) - 4}" text-anchor="middle">${fmtInt(v)}</text>`;
-    });
-    h += `<text x="${L2 + i * gw + gw / 2}" y="${H2 - 10}" text-anchor="middle">${name}</text>`;
-  });
-  $("#normal-chart").innerHTML = svgEl(W, H2, h) + `<div class="chart-legend"><span style="--c:#c5ccd4">Bản cũ: chia đều</span><span style="--c:#0e7c86">Bản chuẩn: theo tỉ lệ răng bệnh</span></div>`;
 }
 
 /* ---------------------------------------------------------------- 4. thử nghiệm */

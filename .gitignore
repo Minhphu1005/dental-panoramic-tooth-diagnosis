@@ -37,3 +37,7 @@ runs/
 Thumbs.db
 .vscode/
 .idea/
+
+# Colab upload chunks, logs and generated scripts of the experiments
+experiments/**/_colab_work/
+experiments/lenet_pool_weight/_evaluate_copy.py
